@@ -1,11 +1,11 @@
-/* Datensis Stock — panneau lateral natif Chrome / Edge.
+/* Datensis Safe — panneau lateral natif Chrome / Edge.
  * Configuration globale (sans tabId) : meme panneau lors des changements d'onglet.
  * Aucun mot de passe, jeton ou cle ne transite par ce service worker.
  */
 'use strict';
 
 chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true})
-  .catch(error => console.error('Impossible d activer le panneau lateral Datensis Stock :',error));
+  .catch(error => console.error('Impossible d activer le panneau lateral Datensis Safe :',error));
 
 // Quand le navigateur signale la fermeture du panneau, invalider la session
 // chiffree encore en memoire dans les vues eventuellement conservees en cache.

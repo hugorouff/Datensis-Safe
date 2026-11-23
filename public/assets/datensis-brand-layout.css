@@ -13,3 +13,16 @@
 .bw-sidebar .bw-brand.ds-brand .ds-monogram{width:48px;height:48px;flex:0 0 48px;transform:none;font-size:19px}
 @media(max-width:780px){.ds-auth-layout .ds-auth-intro{min-height:320px;padding:104px 30px 46px}.ds-auth-layout .ds-auth-intro>.auth-brand{top:25px!important;left:30px!important}.ds-auth-layout .ds-auth-intro>h1{font-size:clamp(33px,6vw,45px)}.ds-auth-layout .ds-auth-intro>.auth-points{margin-top:23px}.ds-auth-layout .ds-auth-halo{opacity:.24}}
 @media(max-width:460px){.ds-auth-layout .ds-auth-intro{min-height:270px;padding:94px 22px 35px}.ds-auth-layout .ds-auth-intro>.auth-brand{top:22px!important;left:22px!important;font-size:19px}.ds-auth-layout .ds-auth-intro>.auth-brand .brand-icon{width:40px;height:40px;min-width:40px;min-height:40px;font-size:15px}.ds-auth-layout .ds-auth-intro>h1{font-size:34px}.ds-auth-layout .ds-auth-intro>p{font-size:14px}.ds-auth-layout .ds-auth-intro>.auth-points{display:none}}
+
+.datensis-mark {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 2.65rem;
+    height: 2.65rem;
+    vertical-align: middle;
+    background: #FFFFFF url("datensis-light.png") center / contain no-repeat;
+    border-radius: .55rem;
+}
+@media (prefers-color-scheme: dark) {
+    .datensis-mark { background-color: #172C41; background-image: url("datensis-dark.png"); }
+}

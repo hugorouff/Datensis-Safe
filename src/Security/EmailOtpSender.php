@@ -24,8 +24,8 @@ final class EmailOtpSender
         $email = (new Email())
             ->from($this->from)
             ->to($recipient)
-            ->subject('Datensis Stock - Votre code de verification')
-            ->text("Votre code de verification Datensis Stock est : {$code}\n\nCe code expire dans 5 minutes.\nSi vous n'avez pas demande de code, ignorez ce message.\nNe communiquez jamais ce code.");
+            ->subject('Datensis Safe - Votre code de verification')
+            ->text("Votre code de verification Datensis Safe est : {$code}\n\nCe code expire dans 5 minutes.\nSi vous n'avez pas demande de code, ignorez ce message.\nNe communiquez jamais ce code.");
         $this->mailer->send($email);
     }
 }

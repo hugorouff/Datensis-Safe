@@ -1,7 +1,7 @@
 {
-  "name": "Datensis Stock - Coffre professionnel",
-  "short_name": "Datensis Stock",
-  "description": "Gestionnaire de coffre professionnel Datensis Stock",
+  "name": "Datensis Safe - Coffre professionnel",
+  "short_name": "Datensis Safe",
+  "description": "Gestionnaire de coffre professionnel Datensis Safe",
   "lang": "fr",
   "start_url": "/vault",
   "scope": "/",

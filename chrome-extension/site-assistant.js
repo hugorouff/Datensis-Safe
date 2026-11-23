@@ -1,7 +1,7 @@
-/* Datensis Stock - remplissage et proposition de sauvegarde sur les sites autorises.
+/* Datensis Safe - remplissage et proposition de sauvegarde sur les sites autorises.
  * Les champs du formulaire ne sont lus pour une proposition d'enregistrement
  * qu'apres une saisie de l'utilisateur. Le mot de passe est transmis au panneau
- * exclusivement apres clic sur « Enregistrer dans Datensis Stock ».
+ * exclusivement apres clic sur « Enregistrer dans Datensis Safe ».
  * Aucun identifiant ou mot de passe n'est conserve dans chrome.storage.
  */
 'use strict';
@@ -141,9 +141,9 @@
     const card=document.createElement('div');
     card.style.cssText='pointer-events:auto;background:#fff;color:#16444a;border:1px solid #82c4a8;border-radius:13px;box-shadow:0 8px 32px #00222e50;padding:13px;font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif';
     const title=document.createElement('strong');title.textContent='Enregistrer cet identifiant ?';title.style.cssText='display:block;margin-bottom:7px';
-    const description=document.createElement('p');description.textContent='Ajouter ce compte à Datensis Stock pour '+location.hostname+' ?';description.style.cssText='margin:0 0 10px;color:#497077';
+    const description=document.createElement('p');description.textContent='Ajouter ce compte à Datensis Safe pour '+location.hostname+' ?';description.style.cssText='margin:0 0 10px;color:#497077';
     const actions=document.createElement('div');actions.style.cssText='display:flex;gap:7px;flex-wrap:wrap';
-    const yes=document.createElement('button');yes.type='button';yes.textContent='Enregistrer dans Datensis Stock';yes.style.cssText='cursor:pointer;border:0;border-radius:8px;padding:9px 10px;background:#00778b;color:white;font:600 12px system-ui';
+    const yes=document.createElement('button');yes.type='button';yes.textContent='Enregistrer dans Datensis Safe';yes.style.cssText='cursor:pointer;border:0;border-radius:8px;padding:9px 10px;background:#00778b;color:white;font:600 12px system-ui';
     const no=document.createElement('button');no.type='button';no.textContent='Ignorer';no.style.cssText='cursor:pointer;border:1px solid #c4ded6;border-radius:8px;padding:9px 10px;background:white;color:#16444a;font:600 12px system-ui';
     yes.addEventListener('click',async()=>{
       // Le brouillon reste dans la memoire de CE document, jamais en stockage.

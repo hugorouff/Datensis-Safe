@@ -2,12 +2,12 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Datensis Stock — Mini-coffre</title><link rel="stylesheet" href="popup.css">
+  <title>Datensis Safe — Mini-coffre</title><link rel="stylesheet" href="popup.css">
 </head>
 <body>
 <header class="masthead">
-  <div class="brand-mark" aria-hidden="true">◆</div>
-  <div class="brand-copy"><strong>Datensis Stock</strong><small id="connection-label">Coffre verrouillé</small></div>
+  <span class="datensis-mark" aria-hidden="true"></span>
+  <div class="brand-copy"><strong>Datensis Safe</strong><small id="connection-label">Coffre verrouillé</small></div>
   <button id="lock" class="icon-btn" type="button" title="Verrouiller et déconnecter" hidden>⏻</button>
 </header>
 <main>
@@ -143,14 +143,14 @@
       <p class="hint">Le panneau doit rester ouvert pour autoriser le remplissage automatique. Seules les interactions dans ce panneau comptent comme activité. « Jamais » désactive seulement l’inactivité : fermeture et verrouillage manuel restent actifs, et les requêtes au serveur expirent normalement. Aucun secret n’est enregistré.</p>
       <div class="browser-password-setting">
         <strong>Gestionnaire de mots de passe d’Edge</strong>
-        <p class="hint">Désactiver les propositions de sauvegarde du navigateur pour utiliser Datensis Stock à la place. Ce réglage concerne tout Edge et nécessite votre accord.</p>
+        <p class="hint">Désactiver les propositions de sauvegarde du navigateur pour utiliser Datensis Safe à la place. Ce réglage concerne tout Edge et nécessite votre accord.</p>
         <p id="browser-save-status" class="hint" role="status">Vérification du réglage…</p>
         <button id="disable-browser-save" type="button" class="outline block">Désactiver la sauvegarde dans Edge</button>
       </div>
       <details class="advanced-server-setting">
         <summary>Connexion au serveur (avancé)</summary>
-        <p class="hint">Option réservée au changement d’environnement de Datensis Stock. Inutile pour votre installation habituelle.</p>
-        <label for="advanced-server">Adresse de Datensis Stock</label>
+        <p class="hint">Option réservée au changement d’environnement de Datensis Safe. Inutile pour votre installation habituelle.</p>
+        <label for="advanced-server">Adresse de Datensis Safe</label>
         <input id="advanced-server" type="url" autocomplete="off" placeholder="http://127.0.0.1:8001">
         <button id="save-advanced-server" type="button" class="outline block">Enregistrer le serveur</button>
       </details>

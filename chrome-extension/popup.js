@@ -1,4 +1,4 @@
-/* Datensis Stock mini-coffre. Aucun secret, jeton ou cle persistant.
+/* Datensis Safe mini-coffre. Aucun secret, jeton ou cle persistant.
  * Les secrets ne vivent que dans la memoire du panneau lateral.
  * Le panneau garde seul les cles de chiffrement et autorise le remplissage automatique
  * sur les origines enregistrees, tant qu'il reste de-verrouille.
@@ -108,7 +108,7 @@
     if(method!=='GET'){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data??{});}
     let response;
     try{response=await fetch(state.origin+'/api/extension'+path,options);}
-    catch{throw Error('Connexion impossible : vérifiez la connexion à Datensis Stock et les permissions de l’extension.');}
+    catch{throw Error('Connexion impossible : vérifiez la connexion à Datensis Safe et les permissions de l’extension.');}
     const contentType=(response.headers.get('content-type')||'').toLowerCase();
     let result=null;
     if(contentType.includes('json')){
@@ -127,7 +127,7 @@
       const incident=typeof result?.incident==='string'?` (incident ${result.incident})`:'';
       throw Error(error+incident);
     }
-    if(!result||typeof result!=='object')throw Error('Réponse JSON invalide du serveur : vérifiez la réponse de Datensis Stock.');
+    if(!result||typeof result!=='object')throw Error('Réponse JSON invalide du serveur : vérifiez la réponse de Datensis Safe.');
     return result;
   }
   async function deriveKey(password,salt,kdfVersion=2){
@@ -180,12 +180,12 @@
     const ticket=popupGeneration;
     const button=$('login-submit');button.disabled=true;
     try{
-      if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Stock n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
+      if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
       const result=await fetchApi('/session','POST',{email,password},false);
       if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
       if(typeof result.token!=='string'||result.token.length!==43||
          !Number.isFinite(result.expiresAt)||!result.state||typeof result.state!=='object'){
-        throw Error('Réponse de connexion incomplète. Vérifiez la version du serveur Datensis Stock.');
+        throw Error('Réponse de connexion incomplète. Vérifiez la version du serveur Datensis Safe.');
       }
       state.token=result.token;state.expiresAt=result.expiresAt;
       try{await loadEncryptedState(result.state,password,ticket);}catch(err){await revoke();throw err;}
@@ -830,7 +830,7 @@
       if(!chrome.privacy?.services?.passwordSavingEnabled)throw Error('Cette version d’Edge ne prend pas en charge cette option.');
       await chrome.privacy.services.passwordSavingEnabled.set({value:false,scope:'regular'});
       await updateBrowserPasswordSetting();
-      message('Les propositions de sauvegarde d’Edge sont désactivées. Datensis Stock reste actif.');
+      message('Les propositions de sauvegarde d’Edge sont désactivées. Datensis Safe reste actif.');
     }catch(err){message('Impossible de modifier le réglage Edge : '+err.message,true);await updateBrowserPasswordSetting();}
   };
   $('idle-minutes').onchange=async()=>{

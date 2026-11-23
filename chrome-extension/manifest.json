@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Datensis Stock | Mini-coffre",
-  "short_name": "Datensis Stock",
+  "name": "Datensis Safe | Mini-coffre",
+  "short_name": "Datensis Safe",
   "description": "Gestionnaire de mots de passe : remplissage et proposition de sauvegarde sur les sites HTTPS, avec consentement.",
   "version": "1.9.1",
   "action": {
-    "default_title": "Datensis Stock — ouvrir le panneau de coffre",
+    "default_title": "Datensis Safe — ouvrir le panneau de coffre",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",

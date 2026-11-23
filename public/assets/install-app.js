@@ -16,7 +16,7 @@
   document.addEventListener('click', async e => {
     const btn=e.target.closest('[data-install-app]');if(!btn)return;
     if(promptEvent) {const p=promptEvent;promptEvent=null;await p.prompt();await p.userChoice;refresh();return;}
-    hint('Chrome/Edge : menu ⋯ > Installer Datensis Stock. Safari macOS : Fichier > Ajouter au Dock. Pour la popup dans la barre d’outils, installez l’extension séparément.');
+    hint('Chrome/Edge : menu ⋯ > Installer Datensis Safe. Safari macOS : Fichier > Ajouter au Dock. Pour la popup dans la barre d’outils, installez l’extension séparément.');
   });
   // Network-only service worker: no passwords, tokens, pages, or responses are cached.
   if('serviceWorker' in navigator && location.protocol==='https:' || ('serviceWorker' in navigator && ['localhost','127.0.0.1'].includes(location.hostname))) {

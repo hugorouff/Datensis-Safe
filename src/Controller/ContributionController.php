@@ -74,8 +74,8 @@ final class ContributionController extends AbstractController
         $code=(string)random_int(100000,999999);
         try {
             $mailer->send((new Email())->from($this->mailerFrom)->to($i->getRecipientEmail())
-                ->subject('Datensis Stock - Code de depot individuel')
-                ->text("Vous avez consenti a un depot Datensis Stock.\nCode : {$code}\nExpiration : 10 minutes.\nSi ce n'est pas vous, ignorez ce message.\nNe communiquez pas ce code."));
+                ->subject('Datensis Safe - Code de depot individuel')
+                ->text("Vous avez consenti a un depot Datensis Safe.\nCode : {$code}\nExpiration : 10 minutes.\nSi ce n'est pas vous, ignorez ce message.\nNe communiquez pas ce code."));
         } catch (\Throwable) { return $this->out(['error'=>'Envoi du code impossible. Contactez l’expéditeur.'],503); }
         $i->markConsent();
         $i->issueOtp($this->otpHash($i,$code),$this->sessionHash($r));

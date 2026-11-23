@@ -15,7 +15,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand(name: 'app:user:delete', description: 'Supprimer definitivement un compte Datensis Stock et ses donnees associees.')]
+#[AsCommand(name: 'app:user:delete', description: 'Supprimer definitivement un compte Datensis Safe et ses donnees associees.')]
 final class DeleteUserAccountCommand extends Command
 {
     public function __construct(private readonly EntityManagerInterface $em)

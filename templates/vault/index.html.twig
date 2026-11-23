@@ -4,7 +4,7 @@
 {% block body %}
 <div class="bw-layout" id="app-shell" data-otp-enabled="{{ vault_2fa_enabled ? '1' : '0' }}" data-account-email="{{ app.user.userIdentifier|lower|e('html_attr') }}" data-account-id="{{ app.user.id|e('html_attr') }}">
     <aside class="bw-sidebar" id="sidebar">
-        <a class="bw-brand ds-brand" href="{{ path('app_vault') }}"><span class="bw-logo ds-monogram">DS<span class="ds-monogram-pulse"></span></span><span><strong>Datensis Stock</strong><small>ESPACE PERSONNEL CHIFFRÉ</small></span></a>
+        <a class="bw-brand ds-brand" href="{{ path('app_vault') }}"><span class="datensis-mark" aria-hidden="true"></span><span><strong>Datensis Safe</strong><small>ESPACE PERSONNEL CHIFFRÉ</small></span></a>
         <div class="ds-sidebar-intro"><span class="ds-sidebar-eyebrow">VOTRE ESPACE</span><strong>Un endroit sûr pour l'essentiel.</strong><span>Vos accès, vos partages, vos outils.</span></div>
         <nav class="bw-nav ds-nav-primary" aria-label="Navigation principale">
             <a href="{{ path('app_vault') }}" data-view="vault" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">◈</span><span>Mon coffre</span></a>
@@ -38,7 +38,7 @@
                 </div>
             </section>
             <div id="app-unlocked" hidden>
-                <div class="quick-tools" id="quick-tools" role="toolbar" aria-label="Actions rapides Datensis Stock">
+                <div class="quick-tools" id="quick-tools" role="toolbar" aria-label="Actions rapides Datensis Safe">
                     <strong>Actions rapides</strong>
                     <button id="quick-new" type="button" class="btn primary">+ Identifiant</button>
                     <button id="quick-passwords" type="button" class="btn outline">Mes accès</button>
@@ -65,7 +65,7 @@
                     </div>
                 </section>
                 <section id="view-cockpit" data-panel="cockpit" hidden>
-                    <div class="view-heading"><div><div class="bread">Datensis Stock / Pilotage cabinet</div><h1>Cockpit des accès</h1><p class="muted">Suivi des comptes par dossier client, contrôles de sécurité et dates de rotation. Analyse effectuée localement après déchiffrement.</p></div><button type="button" class="btn primary" id="cockpit-add">＋ &nbsp; Nouvel accès client</button></div>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Pilotage cabinet</div><h1>Cockpit des accès</h1><p class="muted">Suivi des comptes par dossier client, contrôles de sécurité et dates de rotation. Analyse effectuée localement après déchiffrement.</p></div><button type="button" class="btn primary" id="cockpit-add">＋ &nbsp; Nouvel accès client</button></div>
                     <div class="cockpit-banner"><span class="cockpit-banner-icon">✦</span><div><strong>Un pilotage conçu pour le cabinet</strong><p>Les dossiers, responsables, criticités et échéances sont chiffrés avec chaque fiche. Aucune donnée de cette page n'est envoyée à un service externe.</p></div></div>
                     <div class="cockpit-stats" aria-label="Indicateurs de sécurité">
                         <div class="cockpit-stat"><span>Accès suivis</span><strong id="stat-total">0</strong><small>Identifiants actifs</small></div>
@@ -80,7 +80,7 @@
                     <div class="cockpit-card cockpit-calendar"><div class="cockpit-card-head"><div><small>PLANIFICATION</small><h2>Renouvellements et vérifications</h2></div><button id="cockpit-export" class="btn outline" type="button">Exporter le planning (CSV local)</button></div><div id="cockpit-rotations"></div><p class="help-text">Ce planning est manuel : définir la prochaine rotation ne modifie pas automatiquement le mot de passe d'un service tiers.</p></div>
                 </section>
                 <section id="view-actions" data-panel="actions" hidden>
-                    <div class="view-heading"><div><div class="bread">Datensis Stock / Organisation</div><h1>Centre d’actions</h1><p class="muted">Retrouvez les revues à effectuer, les dossiers à compléter et les accès critiques. Analyse locale des fiches déchiffrées.</p></div><button type="button" class="btn primary" id="actions-new">+ Nouvelle fiche</button></div>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Organisation</div><h1>Centre d’actions</h1><p class="muted">Retrouvez les revues à effectuer, les dossiers à compléter et les accès critiques. Analyse locale des fiches déchiffrées.</p></div><button type="button" class="btn primary" id="actions-new">+ Nouvelle fiche</button></div>
                     <div class="actions-metrics" aria-label="Synthèse des actions">
                         <div class="actions-metric"><span>Accès suivis</span><strong id="actions-total">0</strong></div>
                         <div class="actions-metric"><span>À vérifier</span><strong id="actions-pending">0</strong></div>
@@ -95,7 +95,7 @@
                     </div>
                 </section>
                 <section id="view-shares" data-panel="shares" hidden>
-                    <div class="view-heading"><div><div class="bread">Datensis Stock / Collaboration privée</div><h1>Partages entre comptes</h1><p class="muted">Donnez accès à un mot de passe ou à un dossier par l’adresse e-mail d’un compte Datensis Stock. Aucune URL publique à transmettre.</p></div></div>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Collaboration privée</div><h1>Partages entre comptes</h1><p class="muted">Donnez accès à un mot de passe ou à un dossier par l’adresse e-mail d’un compte Datensis Safe. Aucune URL publique à transmettre.</p></div></div>
                     <div id="share-verify-box" class="tool-card settings-card" hidden>
                         <h2>Confirmer votre adresse e-mail une seule fois</h2>
                         <p>Les comptes existants peuvent être choisis immédiatement. Les clés nécessaires au chiffrement se créent automatiquement à la première ouverture du coffre du destinataire.</p>
@@ -116,7 +116,7 @@
                             <button class="btn primary" type="submit" id="account-share-submit">Envoyer une demande d’accès</button>
                         </form>
                     </div>
-                    <div class="tool-card settings-card"><h2>Accès que j’ai accordés</h2><p class="muted">Une révocation bloque la consultation future depuis Datensis Stock ; elle ne peut pas effacer un secret déjà copié.</p><div id="account-share-outgoing" class="ds-account-share-list"></div></div>
+                    <div class="tool-card settings-card"><h2>Accès que j’ai accordés</h2><p class="muted">Une révocation bloque la consultation future depuis Datensis Safe ; elle ne peut pas effacer un secret déjà copié.</p><div id="account-share-outgoing" class="ds-account-share-list"></div></div>
                     <div class="tool-card settings-card"><h2>Demandes et accès reçus</h2><p class="muted">Acceptez uniquement les accès que vous attendez. Vous pourrez les retrouver dans « Mon coffre » sous votre propre dossier.</p><button type="button" id="account-share-refresh" class="btn outline">Actualiser les partages</button><p id="account-share-status" role="status" aria-live="polite" hidden></p><div id="account-share-incoming" class="ds-account-share-list"></div></div>
                 </section>
                 <section id="view-send" data-panel="send" hidden>
@@ -126,7 +126,7 @@
                     <div class="table-surface"><div class="table-row table-head"><span>Nom</span><span>Statut</span><span>Expiration</span><span>Vues</span><span>Actions</span></div><div id="sends-list"></div></div>
                 </section>
                 <section id="view-security" data-panel="security" hidden>
-                    <div class="view-heading"><div><div class="bread">Datensis Stock / Prévention</div><h1>Centre de sécurité</h1><p class="muted">Diagnostic local, revue des accès et plans de rotation propres à votre cabinet. Aucune analyse n'est envoyée à un service tiers.</p></div><button type="button" id="security-refresh" class="btn outline">↻ Réanalyser</button></div>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Prévention</div><h1>Centre de sécurité</h1><p class="muted">Diagnostic local, revue des accès et plans de rotation propres à votre cabinet. Aucune analyse n'est envoyée à un service tiers.</p></div><button type="button" id="security-refresh" class="btn outline">↻ Réanalyser</button></div>
                     <div class="security-overview">
                         <div class="security-score"><span>Indice indicatif de suivi</span><strong id="security-score">—</strong><small>Ce score n'est pas un audit de sécurité.</small></div>
                         <div class="security-metric"><span>Accès à vérifier</span><strong id="security-issues">0</strong><small>Faibles, réutilisés, HTTP, etc.</small></div>
@@ -151,7 +151,7 @@
                 </section>
                 {% if is_granted('ROLE_ADMIN') %}
                 <section id="view-admin" data-panel="admin" hidden>
-                    <div class="view-heading"><div><div class="bread">Datensis Stock / Accès réservé</div><h1>Administration</h1><p class="muted">Invitations individuelles et dépôts chiffrés, réservés aux administrateurs.</p></div></div>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Accès réservé</div><h1>Administration</h1><p class="muted">Invitations individuelles et dépôts chiffrés, réservés aux administrateurs.</p></div></div>
                     <div id="admin-auth-box" class="tool-card settings-card">
                         <h2>Confirmer votre accès administrateur</h2>
                         <p>Un mot de passe administrateur distinct est requis. L'autorisation expire après 10 minutes.</p>

@@ -1,4 +1,4 @@
-/* Datensis Stock: partage chiffré entre comptes, aucune clé privée en clair côté serveur. */
+/* Datensis Safe: partage chiffré entre comptes, aucune clé privée en clair côté serveur. */
 'use strict';
 (function (root) {
   const encoder = new TextEncoder();

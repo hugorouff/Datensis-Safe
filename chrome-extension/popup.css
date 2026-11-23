@@ -67,3 +67,16 @@ html,body{width:100%;min-width:0;}
 
 .advanced-server-setting{margin:16px 0;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
 .advanced-server-setting summary{cursor:pointer;font-weight:700;color:var(--petrol-dark)}
+
+.datensis-mark {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 2.65rem;
+    height: 2.65rem;
+    vertical-align: middle;
+    background: #FFFFFF url("icons/datensis-light.png") center / contain no-repeat;
+    border-radius: .55rem;
+}
+@media (prefers-color-scheme: dark) {
+    .datensis-mark { background-color: #172C41; background-image: url("icons/datensis-dark.png"); }
+}

@@ -48,7 +48,7 @@ final class ExtensionApiExceptionSubscriber
 
         // Aucun message d'exception, mot de passe, corps de requete ou jeton dans la reponse.
         if ($status >= 500) {
-            $this->logger->error('Datensis Stock extension API incident {incident}', [
+            $this->logger->error('Datensis Safe extension API incident {incident}', [
                 'incident' => $incident,
                 'exception' => $exception,
             ]);
