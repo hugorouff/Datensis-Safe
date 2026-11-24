@@ -15,7 +15,7 @@ final class Version20261028000300 extends AbstractMigration
     {
         $this->addSql('ALTER TABLE vault_user ADD COLUMN totp_secret TEXT DEFAULT NULL');
         $this->addSql('ALTER TABLE vault_user ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1');
-        $this->addSql('ALTER TABLE vault_user ADD COLUMN recovery_codes CLOB DEFAULT NULL');
+        $this->addSql('ALTER TABLE vault_user ADD COLUMN recovery_codes TEXT DEFAULT NULL');
     }
 
     public function down(Schema $schema): void

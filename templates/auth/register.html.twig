@@ -15,10 +15,11 @@
             <div class="eyebrow">Rejoindre l'espace</div>
             <h2>Créer un compte</h2>
             <p class="muted">Un seul mot de passe principal sert à vous connecter et à déverrouiller votre coffre. Ne le perdez pas.</p>
+            {% if vault_2fa_enabled %}<p class="muted">Lors de la connexion, un code de vérification sera envoyé à cette adresse.</p>{% endif %}
             <form action="{{ path('app_register') }}" method="post" class="form-stack" autocomplete="off">
-                <label>Adresse e-mail<input name="email" type="email" required autocomplete="off"></label>
-                <label>Mot de passe (12 caractères minimum)<input name="password" type="password" minlength="12" required autocomplete="off"></label>
-                <label>Confirmer le mot de passe<input name="confirm" type="password" minlength="12" required autocomplete="off"></label>
+                <label>Adresse e-mail<input name="email" type="email" value="{{ email }}" maxlength="180" required autocomplete="email"></label>
+                <label>Mot de passe (12 caractères minimum)<input name="password" type="password" minlength="12" maxlength="1024" required autocomplete="new-password"></label>
+                <label>Confirmer le mot de passe<input name="confirm" type="password" minlength="12" maxlength="1024" required autocomplete="new-password"></label>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('register') }}">
                 <button type="submit" class="btn btn-primary btn-full">Créer mon compte</button>
             </form>

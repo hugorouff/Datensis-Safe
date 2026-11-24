@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,6 +33,7 @@ final class AuthController extends AbstractController
 
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
     public function login(
+        Request $request,
         AuthenticationUtils $authenticationUtils,
         bool $allowRegistration,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.vault_2fa_enabled%')] bool $twoFactorEnabled,
@@ -42,8 +44,10 @@ final class AuthController extends AbstractController
             return $this->redirectToRoute($twoFactorEnabled ? 'app_twofactor_challenge' : ($this->isGranted('ROLE_ADMIN') ? 'app_admin' : 'app_vault'));
         }
 
+        $registeredEmail = $request->getSession()->getFlashBag()->get('registered_email')[0] ?? null;
+
         return $this->render('auth/login.html.twig', [
-            'last_username' => $authenticationUtils->getLastUsername(),
+            'last_username' => $registeredEmail ?? $authenticationUtils->getLastUsername(),
             'error' => $authenticationUtils->getLastAuthenticationError(),
             'allow_registration' => $allowRegistration,
             'vault_2fa_enabled' => $twoFactorEnabled,
@@ -66,6 +70,7 @@ final class AuthController extends AbstractController
             return $this->redirectToRoute($twoFactorEnabled ? 'app_twofactor_challenge' : ($this->isGranted('ROLE_ADMIN') ? 'app_admin' : 'app_vault'));
         }
 
+        $email = '';
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('register', (string) $request->request->get('_csrf_token', ''))) {
                 throw $this->createAccessDeniedException('CSRF invalide.');
@@ -85,13 +90,23 @@ final class AuthController extends AbstractController
                 $user = new User(Uuid::v4()->toRfc4122(), $email);
                 $user->setPasswordHash($passwordHasher->hashPassword($user, $password));
                 $em->persist($user);
-                $em->flush();
-                $this->addFlash('success', 'Compte créé. Connectez-vous avec votre mot de passe principal pour initialiser le coffre.');
-                return $this->redirectToRoute('app_login');
+                try {
+                    $em->flush();
+                    $this->addFlash('registered_email', $email);
+                    $this->addFlash('success', $twoFactorEnabled
+                        ? 'Compte créé. Connectez-vous pour recevoir votre code de vérification par e-mail.'
+                        : 'Compte créé. Connectez-vous pour initialiser votre coffre.');
+                    return $this->redirectToRoute('app_login', [], Response::HTTP_SEE_OTHER);
+                } catch (UniqueConstraintViolationException) {
+                    $this->addFlash('error', 'Cette adresse e-mail est déjà utilisée.');
+                }
             }
         }
 
-        return $this->render('auth/register.html.twig');
+        return $this->render('auth/register.html.twig', [
+            'email' => $email,
+            'vault_2fa_enabled' => $twoFactorEnabled,
+        ]);
     }
 
     #[Route('/logout', name: 'app_logout', methods: ['POST'])]

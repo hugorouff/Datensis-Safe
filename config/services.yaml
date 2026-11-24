@@ -1,7 +1,8 @@
 parameters:
     app.allow_registration: '%env(bool:ALLOW_REGISTRATION)%'
-    # 2FA e-mail via Brevo est CONSERVEE mais desactivee temporairement.
-    # La reactiver plus tard en remplacant false par true puis cache:clear.
+    # Brevo à configurer avant de réactiver la vérification par e-mail.
+    # env(VAULT_2FA_ENABLED): "0"
+    # app.vault_2fa_enabled: '%env(bool:VAULT_2FA_ENABLED)%'
     app.vault_2fa_enabled: false
     app.default_mailer_from: 'noreply@example.invalid'
 

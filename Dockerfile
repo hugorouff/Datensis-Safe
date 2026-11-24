@@ -2,12 +2,12 @@ FROM php:8.5-apache-bookworm
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev libonig-dev unzip \
-    && docker-php-ext-install -j"$(nproc)" pdo_pgsql mbstring opcache \
+    && docker-php-ext-install -j"$(nproc)" pdo_pgsql mbstring \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
-ENV APP_ENV=prod APP_DEBUG=0 ALLOW_REGISTRATION=0 MAILER_DSN=null://null
+ENV APP_ENV=prod APP_DEBUG=0 ALLOW_REGISTRATION=1 MAILER_DSN=null://null
 WORKDIR /var/www/html
 
 RUN printf '%s\n' \
@@ -27,5 +27,7 @@ COPY . .
 RUN touch .env \
     && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts \
     && install -d -o www-data -g www-data var var/cache var/log
+
+RUN printf '%s\n' 'variables_order = "EGPCS"' > "$PHP_INI_DIR/conf.d/99-datensis-env.ini"
 
 EXPOSE 80
