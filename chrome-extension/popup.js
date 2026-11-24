@@ -6,12 +6,12 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const FALLBACK = 'https://192.168.1.28';
+  const SAFE_ORIGIN = 'https://192.168.1.28';
   const enc = new TextEncoder(), dec = new TextDecoder(), ITERATIONS = 600000;
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
   const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
   const icons = {login:'◆',note:'▤',card:'▣',identity:'◎',ssh:'⌘'};
-  const state = {origin:FALLBACK,token:null,expiresAt:0,key:null,items:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
+  const state = {origin:SAFE_ORIGIN,token:null,expiresAt:0,key:null,items:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
   let popupScreen = 'login';
   let popupGeneration=0;
   const popupActive=ticket=>ticket===popupGeneration;
@@ -77,13 +77,10 @@
   const b64 = bytes => { const chunks=[];for(let i=0;i<bytes.length;i+=8192)chunks.push(String.fromCharCode(...bytes.slice(i,i+8192)));return btoa(chunks.join('')); };
   const unb64 = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)), c=>c.charCodeAt(0));
   const rand = n => crypto.getRandomValues(new Uint8Array(n));
-  function message(text='',error=false){$('message').textContent=text;$('message').classList.toggle('error',error);}
-  function normalizeOrigin(raw){
-    let u;try{u=new URL(raw.trim());}catch{throw Error('Adresse du serveur invalide.');}
-    if(u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('Indiquez uniquement le domaine (sans chemin ni identifiants).');
-    const local=['127.0.0.1','localhost'].includes(u.hostname);
-    if(u.protocol!=='https:'&& !(local && u.protocol==='http:'))throw Error('HTTPS est obligatoire hors localhost.');
-    return u.origin;
+  function message(text='',error=false){
+    const node=$(popupScreen==='login'?'login-message':'message');
+    node.textContent=text;
+    node.classList.toggle('error',error);
   }
   function screen(which){
     popupScreen=which;
@@ -91,6 +88,8 @@
     $('unlocked-screen').hidden=which!=='unlocked';
     $('lock').hidden=which!=='unlocked';
     $('connection-label').textContent=which==='unlocked'?'Coffre ouvert · session temporaire':'Coffre verrouillé';
+    $('login-message').textContent='';
+    $('message').textContent='';
     message();
   }
   async function permissionFor(origin,ask=false){
@@ -103,12 +102,15 @@
   }
   async function fetchApi(path,method='GET',data=null,auth=true){
     if(auth&&(!state.token||Date.now()/1000>=state.expiresAt))throw Error('Session expirée : reconnectez-vous.');
-    const options={method,cache:'no-store',credentials:'omit',headers:{Accept:'application/json'}};
+    const options={method,cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}};
     if(auth)options.headers.Authorization='Bearer '+state.token;
     if(method!=='GET'){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data??{});}
     let response;
     try{response=await fetch(state.origin+'/api/extension'+path,options);}
-    catch{throw Error('Connexion impossible : vérifiez la connexion à Datensis Safe et les permissions de l’extension.');}
+    catch(error){
+      if(error.name==='TimeoutError')throw Error('Le serveur ne répond pas après 15 secondes : '+state.origin);
+      throw Error('Impossible de joindre '+state.origin+' depuis Edge. Vérifiez l’adresse, le certificat HTTPS et l’accès au site.');
+    }
     const contentType=(response.headers.get('content-type')||'').toLowerCase();
     let result=null;
     if(contentType.includes('json')){
@@ -179,6 +181,7 @@
     if(!email||!password)return message('Adresse et mot de passe requis.',true);
     const ticket=popupGeneration;
     const button=$('login-submit');button.disabled=true;
+    message('Connexion à '+state.origin+'…');
     try{
       if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
       const result=await fetchApi('/session','POST',{email,password},false);
@@ -188,6 +191,7 @@
         throw Error('Réponse de connexion incomplète. Vérifiez la version du serveur Datensis Safe.');
       }
       state.token=result.token;state.expiresAt=result.expiresAt;
+      message('Déverrouillage du coffre…');
       try{await loadEncryptedState(result.state,password,ticket);}catch(err){await revoke();throw err;}
       $('login-password').value='';
       try{await loadSends();}catch(err){console.warn('Chargement des Sends impossible :',err.message);}
@@ -748,12 +752,10 @@
     catch{return null;}
   }
   async function init(){
-    const saved=await chrome.storage.local.get({ml2cVaultOrigin:FALLBACK,datensisStockLockMinutes:0});
-    try{state.origin=normalizeOrigin(saved.ml2cVaultOrigin);}catch{state.origin=FALLBACK;}
+    const saved=await chrome.storage.local.get({datensisStockLockMinutes:0});
     const preference=Number(saved.datensisStockLockMinutes);
     idleMinutes=IDLE_OPTIONS.includes(preference)?preference:0;
     $('idle-minutes').value=String(idleMinutes);
-    $('advanced-server').value=state.origin;
     state.siteOrigin=await activeSiteOrigin();
     screen('login');
     if(!await permissionFor(state.origin,false))message('Serveur non autorisé. Vérifiez les permissions Edge pour cette extension.',true);
@@ -813,17 +815,6 @@
       }
     }catch{node.textContent='Impossible de lire le réglage Edge. Utilisez les paramètres du navigateur.';button.disabled=true;}
   }
-  $('save-advanced-server').onclick=async()=>{
-    try{
-      const origin=normalizeOrigin($('advanced-server').value);
-      if(!await permissionFor(origin,true))throw Error('Permission refusée pour ce serveur.');
-      if(origin!==state.origin){
-        lock();state.origin=origin;
-        await chrome.storage.local.set({ml2cVaultOrigin:origin});
-        message('Serveur mis à jour. Reconnectez-vous pour ouvrir le coffre.');
-      }else message('Cette adresse est déjà utilisée.');
-    }catch(err){message(err.message,true);}
-  };
   $('disable-browser-save').onclick=async()=>{
     const button=$('disable-browser-save');button.disabled=true;
     try{

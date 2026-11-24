@@ -117,7 +117,7 @@
   // Pas de bouton flottant permanent sur les sites visites.
   // Proposition de sauvegarde seulement apres une SAISIE volontaire dans un
   // formulaire de connexion compatible. Jamais sur inscription/changement de MDP.
-  let vaultOrigin='http://127.0.0.1:8001';
+  const vaultOrigin='https://192.168.1.28';
   let draftApproved=false, draftInput=null, dismissed=false;
   let captureTimer=null, saveHost=null;
   const captureFields=()=>{
@@ -176,8 +176,4 @@
       captureTimer=setTimeout(checkNewCredential,450);
     },true);
   }
-  chrome.storage.local.get({ml2cVaultOrigin:'http://127.0.0.1:8001'}).then(settings=>{
-    if(typeof settings.ml2cVaultOrigin==='string')vaultOrigin=settings.ml2cVaultOrigin;
-    if(location.origin===vaultOrigin)clearPrompt();
-  }).catch(()=>{});
 })();

@@ -13,13 +13,6 @@
 <main>
   <section id="login-screen" aria-label="Connexion au coffre">
     <div class="intro"><strong>Votre coffre, dans le panneau d’outils.</strong><span>Connectez-vous pour retrouver vos identifiants sans quitter l'onglet.</span></div>
-    <details class="advanced-server-setting">
-        <summary>Adresse du serveur</summary>
-        <p class="hint">Vérifiez cette adresse avant de vous connecter.</p>
-        <label for="advanced-server">Adresse de Datensis Safe</label>
-        <input id="advanced-server" type="url" autocomplete="off" placeholder="https://192.168.1.28">
-        <button id="save-advanced-server" type="button" class="outline block">Enregistrer le serveur</button>
-      </details>
     <form id="login-form" autocomplete="off">
       <label for="login-email">Adresse e-mail</label>
       <input id="login-email" type="email" autocomplete="off" maxlength="180" required placeholder="vous@entreprise.fr">
@@ -27,6 +20,7 @@
       <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du coffre">
       <button id="login-submit" class="primary block" type="submit">Se connecter et déverrouiller</button>
     </form>
+    <p id="login-message" class="message" role="status" aria-live="polite"></p>
     <p class="hint">La clé de chiffrement reste uniquement en mémoire. Le panneau se verrouille à sa fermeture. Le verrouillage après inactivité est désactivé par défaut (« Jamais »). La 2FA reste désactivée dans la version de développement.</p>
   </section>
 
