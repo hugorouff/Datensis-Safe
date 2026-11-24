@@ -6,7 +6,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const FALLBACK = 'http://127.0.0.1:8001';
+  const FALLBACK = 'https://192.168.1.28';
   const enc = new TextEncoder(), dec = new TextDecoder(), ITERATIONS = 600000;
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
   const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
