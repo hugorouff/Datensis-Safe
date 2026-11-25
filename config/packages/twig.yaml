@@ -1,2 +1,7 @@
+parameters:
+    env(SAFE_EXTENSION_STORE_URL): ''
+
 twig:
     default_path: '%kernel.project_dir%/templates'
+    globals:
+        safe_extension_store_url: '%env(SAFE_EXTENSION_STORE_URL)%'
