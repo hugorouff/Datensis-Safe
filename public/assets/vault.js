@@ -114,8 +114,12 @@
   async function unlockWith(pass){
     const ticket = guard.ticket();
     assertActive(ticket);
-    const init=!state.initial.initialized;
     if(pass.length<12)throw Error('Mot de passe principal de 12 caractères minimum.');
+    // Les entrées peuvent avoir changé depuis l'ouverture de la page.
+    const latest=await api('/api/vault/state');
+    assertActive(ticket);
+    state.initial=latest;
+    const init=!latest.initialized;
     const kdfVersion=init?2:(state.initial.kdfVersion||1);
     const salt=init?b64(rand(16)):state.initial.salt;
     let key=await vaultKey(pass,salt,kdfVersion);

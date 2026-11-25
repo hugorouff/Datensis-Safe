@@ -14,7 +14,7 @@
             <div class="mobile-brand"><span class="datensis-mark" aria-hidden="true"></span> Datensis Safe</div>
             <div class="eyebrow">Bienvenue</div>
             <h2>Se connecter à Datensis Safe</h2>
-            <p class="muted">Connectez-vous avec votre mot de passe principal.{% if vault_2fa_enabled %} Un code de vérification vous sera ensuite envoyé par e-mail.{% endif %}</p>
+            <p class="muted">Un seul mot de passe. Les administrateurs accèdent directement à la gestion ; les autres utilisateurs ouvrent leur coffre personnel.</p>
             {% if error %}<div class="inline-error">Identifiants invalides ou tentative limitée. Réessayez.</div>{% endif %}
             <form id="login-form" action="{{ path('app_login') }}" method="post" class="form-stack" autocomplete="off">
                 <label>Adresse e-mail<input name="_username" value="{{ last_username }}" type="email" required autocomplete="off" autofocus></label>
@@ -30,7 +30,7 @@
             </div>
             {% endif %}
             <p id="login-js-error" class="inline-error" role="alert" hidden></p>
-            {% if allow_registration %}<p class="auth-bottom"><a class="btn btn-full" href="{{ path('app_register') }}">Créer un compte</a></p>{% endif %}
+            {% if allow_registration %}<p class="auth-bottom">Pas encore de compte ? <a href="{{ path('app_register') }}">Créer un compte</a></p>{% endif %}
             <p class="auth-hint">Pour accéder à Datensis Safe depuis les autres sites, utilisez <strong>l’extension de barre d’outils Chrome / Edge</strong>. Elle s’ouvre sous l’icône épinglée, sans installer une application de bureau.</p>
             <p class="auth-hint">Pour les utilisateurs du coffre, le même mot de passe déverrouille les données chiffrées. Lors de la première connexion avec un coffre ancien, son ancienne phrase secrète sera nécessaire une seule fois.</p>
         </div>
@@ -38,4 +38,4 @@
 </div>
 {% endblock %}
 
-{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261029-sharefix1"></script>{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261125-vault-refresh"></script>{% endblock %}

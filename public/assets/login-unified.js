@@ -42,7 +42,7 @@
     loadScript('/assets/account-sharing.js?v=20261029-sharefix1',()=>
       loadScript('/assets/actions-tools.js?v=20261029-sharefix1',()=>
         loadScript('/assets/vault-session-guard.js?v=20261029-sharefix1',()=>
-          loadScript('/assets/vault.js?v=20261029-sharefix1',()=>
+          loadScript('/assets/vault.js?v=20261125-vault-refresh',()=>
             loadScript('/assets/recipient-search.js?v=20261029-sharefix1')))));
 
   }
