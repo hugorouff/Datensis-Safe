@@ -31,9 +31,16 @@
             {% endif %}
             <p id="login-js-error" class="inline-error" role="alert" hidden></p>
             {% if allow_registration %}<p class="auth-bottom">Pas encore de compte ? <a href="{{ path('app_register') }}">Créer un compte</a></p>{% endif %}
-            {% if safe_extension_store_url matches '~^https://(?:chromewebstore[.]google[.]com/detail|microsoftedge[.]microsoft[.]com/addons/detail)(?:/[A-Za-z0-9_-]+)?/[a-p]{32}/?$~D' %}
-                <p class="auth-hint"><a class="btn btn-full" href="{{ safe_extension_store_url }}" target="_blank" rel="noopener noreferrer">Installer l’extension</a></p>
-            {% endif %}
+            <details class="auth-hint">
+                <summary>Installer l’extension Datensis Safe</summary>
+                <p><a class="btn btn-full" href="{{ asset('downloads/datensis-safe-extension.zip') }}" download>Télécharger l’extension</a></p>
+                <ol>
+                    <li>Décompressez le fichier ZIP téléchargé.</li>
+                    <li>Dans la barre d’adresse de votre navigateur, ouvrez <code>chrome://extensions</code> pour Chrome ou <code>edge://extensions</code> pour Edge.</li>
+                    <li>Activez le <strong>Mode développeur</strong>, cliquez sur <strong>Charger l’extension décompressée</strong> et sélectionnez le dossier extrait qui contient <code>manifest.json</code>.</li>
+                    <li>Ouvrez le menu des extensions du navigateur, puis sélectionnez <strong>Datensis Safe | Mini-coffre</strong>.</li>
+                </ol>
+            </details>
             <p class="auth-hint">Pour les utilisateurs du coffre, le même mot de passe déverrouille les données chiffrées. Lors de la première connexion avec un coffre ancien, son ancienne phrase secrète sera nécessaire une seule fois.</p>
         </div>
     </section>

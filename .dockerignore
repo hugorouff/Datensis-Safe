@@ -4,6 +4,12 @@
 !symfony.lock
 !bin/
 !bin/**
+!chrome-extension/
+!chrome-extension/**
+chrome-extension/**/*.pem
+chrome-extension/**/*.key
+chrome-extension/**/*.zip
+chrome-extension/**/*.crx
 !config/
 !config/**
 !migrations/
