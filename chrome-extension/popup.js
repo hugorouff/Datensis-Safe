@@ -213,6 +213,7 @@
     disarmInactivityWatchdog();
     popupGeneration++;
     const token=state.token,origin=state.origin;
+    lastVaultSyncAt=0;
     state.token=null;state.expiresAt=0;state.key=null;state.items=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
     $('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
@@ -297,9 +298,10 @@
   // Une session API expiree ne change pas le reglage de verrouillage choisi :
   // le panneau garde ses fiches deja dechiffrees jusqu'a sa fermeture.
   let lastVaultSyncAt=0;
+  let vaultRevision=0;
   async function refreshVaultCache(){
     if(!state.key || !state.token || Date.now()/1000>=state.expiresAt || Date.now()-lastVaultSyncAt<8000)return;
-    const ticket=popupGeneration, key=state.key;
+    const ticket=popupGeneration, key=state.key, revision=vaultRevision;
     lastVaultSyncAt=Date.now();
     try{
       const result=await fetchApi('/state');
@@ -307,7 +309,7 @@
       const items=await Promise.all(result.entries.map(async item=>({
         id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)
       })));
-      if(!popupActive(ticket) || state.key!==key)return;
+      if(!popupActive(ticket) || state.key!==key || revision!==vaultRevision)return;
       state.items=items;
       if(state.tab==='vault')renderList();
     }catch(err){console.warn('Synchronisation des fiches indisponible :',err.message);}
@@ -518,6 +520,7 @@
       const payload=await encrypt({type:'folder',name,folder:path,path,favorite:false},state.key);
       const res=await fetchApi('/entries','POST',{payload});
       if(!popupActive(ticket)||!state.key)return;
+      vaultRevision++;
       state.items.push({id:res.id,updatedAt:res.updatedAt,value:{type:'folder',name,folder:path,path,favorite:false}});
       refreshFolders();$('entry-folder').value=path;$('entry-folder-create').hidden=true;$('entry-folder-name').value='';message('Dossier créé.');
     }catch(err){message(err.message,true);}
@@ -564,11 +567,13 @@
       if(old){
         const response=await fetchApi('/entries/'+encodeURIComponent(old.id),'PUT',{payload});
         if(!popupActive(ticket)||checkInactivity()||!state.key)return;
+        vaultRevision++;
         old.value=value;old.updatedAt=response.updatedAt;
         showItem(old.id);
       }else{
         const response=await fetchApi('/entries','POST',{payload});
         if(!popupActive(ticket)||checkInactivity()||!state.key)return;
+        vaultRevision++;
         state.items.unshift({id:response.id,updatedAt:response.updatedAt,value});
         showItem(response.id);
       }
@@ -585,6 +590,7 @@
       const payload=await encrypt(value,state.key);
       const result=await fetchApi('/entries/'+encodeURIComponent(item.id),'PUT',{payload});
       if(!popupActive(ticket)||checkInactivity()||!state.key)return;
+      vaultRevision++;
       item.value=value;item.updatedAt=result.updatedAt;
       showItem(item.id);renderList();
     }catch(err){if(popupActive(ticket)&&state.key)message(err.message,true);}
@@ -881,6 +887,13 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkInactivity();});
   window.addEventListener('focus',checkInactivity);
   window.addEventListener('focus',()=>consumePendingCredentialDraft().catch(()=>{}));
+  function syncVisibleVault(){
+    if(document.hidden || popupScreen!=='unlocked' || checkInactivity())return;
+    return refreshVaultCache();
+  }
+  window.addEventListener('focus',syncVisibleVault);
+  document.addEventListener('visibilitychange',syncVisibleVault);
+  setInterval(syncVisibleVault,10000);
   // Controle supplementaire : tout evenement tardif est valide contre l'heure reelle.
   setInterval(()=>{checkInactivity();updateIdleCountdown();},1000);
   updateSendMode();
