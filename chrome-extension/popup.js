@@ -6,11 +6,11 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const SAFE_ORIGIN = 'https://192.168.1.28';
+  const SAFE_ORIGIN = 'https://datensis-safe';
   const enc = new TextEncoder(), dec = new TextDecoder(), ITERATIONS = 600000;
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
-  const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
-  const icons = {login:'◆',note:'▤',card:'▣',identity:'◎',ssh:'⌘'};
+  const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'IdentitÃ©',ssh:'ClÃ© SSH'};
+  const icons = {login:'â—†',note:'â–¤',card:'â–£',identity:'â—Ž',ssh:'âŒ˜'};
   const state = {origin:SAFE_ORIGIN,token:null,expiresAt:0,key:null,items:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
   let popupScreen = 'login';
   let popupGeneration=0;
@@ -50,22 +50,22 @@
   function updateIdleCountdown(){
     const node=$('idle-countdown');
     if(!node)return;
-    if(!state.key){node.textContent='Le coffre est verrouillé.';return;}
-    if(idleMinutes===0){node.textContent='Pas de verrouillage pour inactivité. Fermeture et expiration de session toujours actives.';return;}
+    if(!state.key){node.textContent='Le coffre est verrouillÃ©.';return;}
+    if(idleMinutes===0){node.textContent='Pas de verrouillage pour inactivitÃ©. Fermeture et expiration de session toujours actives.';return;}
     const remaining=Math.max(0,Math.ceil((lastActivityAt+idleMinutes*60000-Date.now())/1000));
-    node.textContent='Verrouillage dans '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+' sans activité.';
+    node.textContent='Verrouillage dans '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+' sans activitÃ©.';
   }
   function checkInactivity() {
     if (!state.key || idleMinutes===0) return false;
     if (Date.now() - lastActivityAt < idleMinutes * 60000) return false;
     lock();
-    message('Coffre verrouillé après '+idleMinutes+' minute(s) d’inactivité. Reconnectez-vous.',true);
+    message('Coffre verrouillÃ© aprÃ¨s '+idleMinutes+' minute(s) dâ€™inactivitÃ©. Reconnectez-vous.',true);
     return true;
   }
   function recordActivity(event) {
     if (!state.key) return;
     if (checkInactivity()) {
-      // Bloquer également l'action qui réveille un panneau suspendu (minuteur ralenti).
+      // Bloquer Ã©galement l'action qui rÃ©veille un panneau suspendu (minuteur ralenti).
       if (event.cancelable) event.preventDefault();
       event.stopImmediatePropagation();
       return;
@@ -87,7 +87,7 @@
     $('login-screen').hidden=which!=='login';
     $('unlocked-screen').hidden=which!=='unlocked';
     $('lock').hidden=which!=='unlocked';
-    $('connection-label').textContent=which==='unlocked'?'Coffre ouvert · session temporaire':'Coffre verrouillé';
+    $('connection-label').textContent=which==='unlocked'?'Coffre ouvert Â· session temporaire':'Coffre verrouillÃ©';
     $('login-message').textContent='';
     $('message').textContent='';
     message();
@@ -101,15 +101,15 @@
     return chrome.permissions.request({origins:[pattern]});
   }
   async function fetchApi(path,method='GET',data=null,auth=true){
-    if(auth&&(!state.token||Date.now()/1000>=state.expiresAt))throw Error('Session expirée : reconnectez-vous.');
+    if(auth&&(!state.token||Date.now()/1000>=state.expiresAt))throw Error('Session expirÃ©e : reconnectez-vous.');
     const options={method,cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}};
     if(auth)options.headers.Authorization='Bearer '+state.token;
     if(method!=='GET'){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data??{});}
     let response;
     try{response=await fetch(state.origin+'/api/extension'+path,options);}
     catch(error){
-      if(error.name==='TimeoutError')throw Error('Le serveur ne répond pas après 15 secondes : '+state.origin);
-      throw Error('Impossible de joindre '+state.origin+' depuis Edge. Vérifiez l’adresse, le certificat HTTPS et l’accès au site.');
+      if(error.name==='TimeoutError')throw Error('Le serveur ne rÃ©pond pas aprÃ¨s 15 secondes : '+state.origin);
+      throw Error('Impossible de joindre '+state.origin+' depuis Edge. VÃ©rifiez lâ€™adresse, le certificat HTTPS et lâ€™accÃ¨s au site.');
     }
     const contentType=(response.headers.get('content-type')||'').toLowerCase();
     let result=null;
@@ -129,7 +129,7 @@
       const incident=typeof result?.incident==='string'?` (incident ${result.incident})`:'';
       throw Error(error+incident);
     }
-    if(!result||typeof result!=='object')throw Error('Réponse JSON invalide du serveur : vérifiez la réponse de Datensis Safe.');
+    if(!result||typeof result!=='object')throw Error('RÃ©ponse JSON invalide du serveur : vÃ©rifiez la rÃ©ponse de Datensis Safe.');
     return result;
   }
   async function deriveKey(password,salt,kdfVersion=2){
@@ -151,26 +151,26 @@
     return JSON.parse(dec.decode(value));
   }
   async function loadEncryptedState(vault,password,ticket){
-    if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+    if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
     let data=vault;
     const newVault=!data.initialized;
     const kdfVersion=newVault?2:(data.kdfVersion||1);
     const salt=newVault?b64(rand(16)):data.salt;
     const key=await deriveKey(password,salt,kdfVersion);
-    if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+    if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
     if(newVault){
       const check=await encrypt('vault-ready-v1',key);
-      if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+      if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
       await fetchApi('/initialize','POST',{salt,check,kdfVersion});
       data=await fetchApi('/state');
-      if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+      if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
     }else{
       let check;
-      try{check=await decrypt(data.check,key);}catch{throw Error('Clé du coffre différente. Déverrouillez et convertissez une seule fois votre ancien coffre depuis le site.');}
+      try{check=await decrypt(data.check,key);}catch{throw Error('ClÃ© du coffre diffÃ©rente. DÃ©verrouillez et convertissez une seule fois votre ancien coffre depuis le site.');}
       if(check!=='vault-ready-v1')throw Error('Mot de passe du coffre incorrect.');
     }
     const items=await Promise.all(data.entries.map(async item=>({id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)})));
-    if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+    if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
     state.key=key;state.items=items;state.selected=null;state.editing=null;
     lastActivityAt=Date.now();
     armInactivityWatchdog();
@@ -181,17 +181,17 @@
     if(!email||!password)return message('Adresse et mot de passe requis.',true);
     const ticket=popupGeneration;
     const button=$('login-submit');button.disabled=true;
-    message('Connexion à '+state.origin+'…');
+    message('Connexion Ã  '+state.origin+'â€¦');
     try{
-      if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
+      if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe nâ€™est pas autorisÃ© par Edge. VÃ©rifiez les permissions de lâ€™extension.');
       const result=await fetchApi('/session','POST',{email,password},false);
-      if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+      if(!popupActive(ticket))throw Error('Mini-coffre verrouillÃ©.');
       if(typeof result.token!=='string'||result.token.length!==43||
          !Number.isFinite(result.expiresAt)||!result.state||typeof result.state!=='object'){
-        throw Error('Réponse de connexion incomplète. Vérifiez la version du serveur Datensis Safe.');
+        throw Error('RÃ©ponse de connexion incomplÃ¨te. VÃ©rifiez la version du serveur Datensis Safe.');
       }
       state.token=result.token;state.expiresAt=result.expiresAt;
-      message('Déverrouillage du coffre…');
+      message('DÃ©verrouillage du coffreâ€¦');
       try{await loadEncryptedState(result.state,password,ticket);}catch(err){await revoke();throw err;}
       $('login-password').value='';
       try{await loadSends();}catch(err){console.warn('Chargement des Sends impossible :',err.message);}
@@ -217,7 +217,7 @@
     state.token=null;state.expiresAt=0;state.key=null;state.items=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
     $('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
-    $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistré…',''));
+    $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistrÃ©â€¦',''));
     updateSendMode();
     $('send-result-link').value='';$('send-created').hidden=true;$('send-options').open=false;
     screen('login');
@@ -236,8 +236,8 @@
     if(name==='send'&&state.key){renderSendEntries();renderSends();}
     if(name==='settings')updateBrowserPasswordSetting().catch(()=>{});
   }
-  // Un site est identifié par son origine depuis la barre d'adresse.
-  // Les chemins sont ignorés ; les domaines de SSO sont ajoutés explicitement.
+  // Un site est identifiÃ© par son origine depuis la barre d'adresse.
+  // Les chemins sont ignorÃ©s ; les domaines de SSO sont ajoutÃ©s explicitement.
   // Jamais de correspondance approximative entre domaines, sous-domaines ou ports.
   function matchHost(value){
     if(!state.siteOrigin||value.type!=='login')return false;
@@ -256,11 +256,11 @@
   async function enableAssistantForSite(origin,tab){
     const u=new URL(origin);
     if(!['https:','http:'].includes(u.protocol) || (u.protocol==='http:'&&!['localhost','127.0.0.1'].includes(u.hostname))){
-      throw Error('Le remplissage est réservé aux sites HTTPS et aux sites locaux de développement.');
+      throw Error('Le remplissage est rÃ©servÃ© aux sites HTTPS et aux sites locaux de dÃ©veloppement.');
     }
     const pattern=originPattern(origin);
     if(!await chrome.permissions.contains({origins:[pattern]})){
-      if(!await chrome.permissions.request({origins:[pattern]}))throw Error('Autorisation refusée pour ce site.');
+      if(!await chrome.permissions.request({origins:[pattern]}))throw Error('Autorisation refusÃ©e pour ce site.');
     }
     // Enregistrer le script sur le site choisi, pas sur tous les sites ouverts.
     if(!['localhost','127.0.0.1'].includes(u.hostname)){
@@ -285,13 +285,13 @@
     if(!item||!matchHost(item.value)||!item.value.password)return message('Ce mot de passe ne correspond pas au site actif.',true);
     try{
       const tab=await currentSiteTab();
-      if(!tab||new URL(tab.url).origin!==state.siteOrigin)throw Error('Ouvrez la page du site concerné.');
-      // Permission demandée uniquement à l'action de l'utilisateur, site par site.
-      // Pour la correspondance par URL, aucune lecture du contenu du site n'est nécessaire.
+      if(!tab||new URL(tab.url).origin!==state.siteOrigin)throw Error('Ouvrez la page du site concernÃ©.');
+      // Permission demandÃ©e uniquement Ã  l'action de l'utilisateur, site par site.
+      // Pour la correspondance par URL, aucune lecture du contenu du site n'est nÃ©cessaire.
       await enableAssistantForSite(state.siteOrigin,tab);
       const result=await chrome.tabs.sendMessage(tab.id,{type:'datensis-stock-fill',origin:state.siteOrigin,username:String(item.value.username||''),password:item.value.password});
-      if(!result?.filled)throw Error(result?.error||'Aucun formulaire de connexion détecté. Ouvrez la page de connexion du site.');
-      message(result.onlyUsername?'Identifiant rempli. Cliquez sur Suivant, puis de nouveau sur Remplir pour le mot de passe.':'Identifiant et mot de passe renseignés. Vérifiez puis validez la connexion.');
+      if(!result?.filled)throw Error(result?.error||'Aucun formulaire de connexion dÃ©tectÃ©. Ouvrez la page de connexion du site.');
+      message(result.onlyUsername?'Identifiant rempli. Cliquez sur Suivant, puis de nouveau sur Remplir pour le mot de passe.':'Identifiant et mot de passe renseignÃ©s. VÃ©rifiez puis validez la connexion.');
     }catch(err){message(err.message||'Ouvrez ou actualisez la page du site.',true);}
   }
   // Rafraichissement des fiches modifiees depuis le site web, en memoire seulement.
@@ -364,7 +364,7 @@
       state.siteOrigin=origin;
       await refreshVaultCache();
       const exists=siteMatches().some(item=>String(item.value.username||'').trim().toLowerCase()===result.username.trim().toLowerCase());
-      if(exists){message('Cet identifiant existe déjà dans votre coffre. Utilisez Modifier pour le mettre à jour.');return;}
+      if(exists){message('Cet identifiant existe dÃ©jÃ  dans votre coffre. Utilisez Modifier pour le mettre Ã  jour.');return;}
       switchTab('vault');
       openEditor();
       $('entry-type').value='login';
@@ -373,7 +373,7 @@
       $('entry-username').value=result.username;
       $('entry-password').value=result.password;
       $('entry-url').value=result.url;
-      message('Nouvel identifiant détecté : vérifiez la fiche, puis cliquez sur « Enregistrer dans mon coffre ».');
+      message('Nouvel identifiant dÃ©tectÃ© : vÃ©rifiez la fiche, puis cliquez sur Â« Enregistrer dans mon coffre Â».');
     }catch{/* Aucun brouillon present ou le script du site n'est plus disponible. */}
     finally{collectingDraft=false;}
   }
@@ -393,8 +393,8 @@
     const matches=siteMatches();
     box.hidden=!state.siteOrigin;
     $('site-suggestions-title').textContent='Identifiants pour '+(state.siteOrigin||'ce site');
-    $('site-suggestions-status').textContent=matches.length?matches.length+' identifiant(s) disponibles. Choisissez « Remplir » ou ouvrez une fiche.':'Aucun identifiant lié à ce site. Créez une fiche ou ajoutez cette adresse dans « Autre adresse de connexion ».';
-    $('matched').textContent=state.siteOnly?'Tous les éléments':'Site actif';
+    $('site-suggestions-status').textContent=matches.length?matches.length+' identifiant(s) disponibles. Choisissez Â« Remplir Â» ou ouvrez une fiche.':'Aucun identifiant liÃ© Ã  ce site. CrÃ©ez une fiche ou ajoutez cette adresse dans Â« Autre adresse de connexion Â».';
+    $('matched').textContent=state.siteOnly?'Tous les Ã©lÃ©ments':'Site actif';
     const permissionButton=$('site-permission');
     permissionButton.hidden=true;
     if(state.siteOrigin&&state.siteOrigin.startsWith('https://')){
@@ -418,15 +418,15 @@
     const list=$('item-list');list.replaceChildren();
     updateSiteSuggestions();
     const entries=visibleItems();
-    $('list-count').textContent=entries.length+' élément(s)'+(state.siteOnly?' pour le site ouvert':'');
-    if(!entries.length){const p=document.createElement('p');p.className='empty';p.textContent='Aucun élément correspondant.';list.append(p);return;}
+    $('list-count').textContent=entries.length+' Ã©lÃ©ment(s)'+(state.siteOnly?' pour le site ouvert':'');
+    if(!entries.length){const p=document.createElement('p');p.className='empty';p.textContent='Aucun Ã©lÃ©ment correspondant.';list.append(p);return;}
     for(const item of entries){
       const v=item.value,b=document.createElement('button');b.type='button';b.className='entry';
-      const mark=document.createElement('span');mark.className='entry-mark';mark.textContent=icons[v.type]||'◆';
+      const mark=document.createElement('span');mark.className='entry-mark';mark.textContent=icons[v.type]||'â—†';
       const copy=document.createElement('span');copy.className='entry-copy';
-      const name=document.createElement('strong');name.textContent=(v.favorite?'★ ':'')+(v.name||'Sans nom');
-      const sub=document.createElement('small');sub.textContent=[v.username].filter(Boolean).join(' · ')||typeNames[v.type]||'Fiche';
-      const chevron=document.createElement('span');chevron.className='entry-chevron';chevron.textContent='›';
+      const name=document.createElement('strong');name.textContent=(v.favorite?'â˜… ':'')+(v.name||'Sans nom');
+      const sub=document.createElement('small');sub.textContent=[v.username].filter(Boolean).join(' Â· ')||typeNames[v.type]||'Fiche';
+      const chevron=document.createElement('span');chevron.className='entry-chevron';chevron.textContent='â€º';
       copy.append(name,sub);b.append(mark,copy);
       if(v.type==='login'&&matchHost(v)&&v.password){
         const fill=document.createElement('button');fill.type='button';fill.className='outline slim';fill.textContent='Remplir';
@@ -449,7 +449,7 @@
     const content=document.createElement('div');content.className='secret-row';
     const text=document.createElement('span');text.className='value';
     let shown=!secret;
-    const reveal=()=>{text.textContent=shown?String(value):'••••••••••••';};
+    const reveal=()=>{text.textContent=shown?String(value):'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';};
     reveal();content.append(text);
     const actions=document.createElement('div');actions.className='field-actions';
     if(secret){const b=document.createElement('button');b.type='button';b.textContent='Voir';b.setAttribute('aria-label','Afficher '+label);b.onclick=()=>{shown=!shown;reveal();b.textContent=shown?'Masquer':'Voir';};actions.append(b);}
@@ -468,20 +468,20 @@
       makeDetailField('Adresse du site',v.url,false,true);
 
     }else if(v.type==='note'){
-      makeDetailField('Contenu de la note sécurisée',v.notes,false,true);
+      makeDetailField('Contenu de la note sÃ©curisÃ©e',v.notes,false,true);
     }else if(v.type==='card'){
       makeDetailField('Titulaire',v.cardHolder,false,true);
-      makeDetailField('Numéro de carte',v.cardNumber,true,true);
+      makeDetailField('NumÃ©ro de carte',v.cardNumber,true,true);
       makeDetailField('Expiration',v.expiry,false,false);
       makeDetailField('Code',v.cvv,true,true);
     }else if(v.type==='identity'){
-      for(const [k,label] of [['firstName','Prénom'],['lastName','Nom'],['email','E-mail'],['phone','Téléphone'],['address','Adresse']])makeDetailField(label,v[k],false,true);
+      for(const [k,label] of [['firstName','PrÃ©nom'],['lastName','Nom'],['email','E-mail'],['phone','TÃ©lÃ©phone'],['address','Adresse']])makeDetailField(label,v[k],false,true);
     }else if(v.type==='ssh'){
-      makeDetailField('Clé publique',v.publicKey,false,true);
-      makeDetailField('Clé privée',v.privateKey,true,true);
+      makeDetailField('ClÃ© publique',v.publicKey,false,true);
+      makeDetailField('ClÃ© privÃ©e',v.privateKey,true,true);
     }
     $('fill-site').hidden=!!v.deletedAt||v.type!=='login'||!matchHost(v)||!v.password;
-    $('favorite').textContent=v.favorite?'★ Retirer le favori':'☆ Favori';
+    $('favorite').textContent=v.favorite?'â˜… Retirer le favori':'â˜† Favori';
     $('trash').textContent=v.deletedAt?'Restaurer':'Corbeille';
     $('edit').hidden=!!v.deletedAt;
     $('share-entry').hidden=!!v.deletedAt||v.type!=='login'||typeof v.password!=='string'||!v.password;
@@ -507,7 +507,7 @@
   function refreshFolders(){
     const paths=knownFolders();
     fillFolderSelect($('entry-folder'),paths,'Sans dossier');
-    fillFolderSelect($('entry-folder-parent'),paths.filter(s=>s.split('/').length<4),'Nouvelle entreprise / société / cabinet');
+    fillFolderSelect($('entry-folder-parent'),paths.filter(s=>s.split('/').length<4),'Nouvelle entreprise / sociÃ©tÃ© / cabinet');
   }
   $('entry-folder-new').onclick=()=>{$('entry-folder-create').hidden=!$('entry-folder-create').hidden;refreshFolders();};
   $('entry-folder-confirm').onclick=async()=>{
@@ -522,7 +522,7 @@
       if(!popupActive(ticket)||!state.key)return;
       vaultRevision++;
       state.items.push({id:res.id,updatedAt:res.updatedAt,value:{type:'folder',name,folder:path,path,favorite:false}});
-      refreshFolders();$('entry-folder').value=path;$('entry-folder-create').hidden=true;$('entry-folder-name').value='';message('Dossier créé.');
+      refreshFolders();$('entry-folder').value=path;$('entry-folder-create').hidden=true;$('entry-folder-name').value='';message('Dossier crÃ©Ã©.');
     }catch(err){message(err.message,true);}
   };
   function editorFields(){const type=$('entry-type').value;document.querySelectorAll('[data-fields]').forEach(root=>root.hidden=root.dataset.fields!==type);}
@@ -549,17 +549,17 @@
       const old=state.items.find(x=>x.id===state.editing);
       const type=$('entry-type').value;
       const value={...(old?.value||{}),type,name:$('entry-name').value.trim(),favorite:$('entry-favorite').checked};
-      if(!value.name)throw Error('Donnez un nom à cette fiche.');
+      if(!value.name)throw Error('Donnez un nom Ã  cette fiche.');
       for(const field of fields){const element=$('entry-'+field);if(element)value[field]=element.value;}
       if(type==='login'){
         const addresses=[value.url,...String(value.loginUrls||'').split(/[\n,;]/)].map(x=>String(x||'').trim()).filter(Boolean);
-        if(addresses.length>11)throw Error('10 adresses de connexion supplémentaires maximum.');
+        if(addresses.length>11)throw Error('10 adresses de connexion supplÃ©mentaires maximum.');
         for(const raw of addresses){
           try{
             const u=new URL(raw);
             if(u.username||u.password||!['http:','https:'].includes(u.protocol))throw 0;
             if(u.protocol==='http:'&&!['localhost','127.0.0.1'].includes(u.hostname))throw 0;
-          }catch{throw Error('Chaque adresse de connexion doit être une URL HTTPS (HTTP uniquement en local).');}
+          }catch{throw Error('Chaque adresse de connexion doit Ãªtre une URL HTTPS (HTTP uniquement en local).');}
         }
       }
       // Preserver les champs supplementaires anciens (rotation, notes de suivi, historique...) sans les detruire.
@@ -577,7 +577,7 @@
         state.items.unshift({id:response.id,updatedAt:response.updatedAt,value});
         showItem(response.id);
       }
-      message('Fiche enregistrée et chiffrée.');
+      message('Fiche enregistrÃ©e et chiffrÃ©e.');
     }catch(err){if(popupActive(ticket)&&state.key)message(err.message,true);}
     finally{button.disabled=false;}
   }
@@ -607,7 +607,7 @@
   function renderSends(){
     if(!state.key)return;
     const list=$('send-list');list.replaceChildren();
-    if(!state.sends.length){const p=document.createElement('p');p.className='empty';p.textContent='Aucun Send créé. Utilisez + pour partager un texte.';list.append(p);return;}
+    if(!state.sends.length){const p=document.createElement('p');p.className='empty';p.textContent='Aucun Send crÃ©Ã©. Utilisez + pour partager un texte.';list.append(p);return;}
     for(const s of state.sends){
       const row=document.createElement('div');row.className='send-row';
       const head=document.createElement('div');head.className='send-title';
@@ -615,15 +615,15 @@
       const stat=document.createElement('small');
       const used=s.maxViews!==null&&s.views>=s.maxViews;
       const expired=Date.parse(s.expiresAt)<=Date.now();
-      stat.textContent=expired?'Expiré':s.disabled?'Désactivé':used?'Limite atteinte':'Actif';head.append(name,stat);
-      const sub=document.createElement('small');sub.textContent='Expire : '+new Date(s.expiresAt).toLocaleString('fr-FR')+' · Lectures : '+s.views+(s.maxViews===null?'':' / '+s.maxViews);
+      stat.textContent=expired?'ExpirÃ©':s.disabled?'DÃ©sactivÃ©':used?'Limite atteinte':'Actif';head.append(name,stat);
+      const sub=document.createElement('small');sub.textContent='Expire : '+new Date(s.expiresAt).toLocaleString('fr-FR')+' Â· Lectures : '+s.views+(s.maxViews===null?'':' / '+s.maxViews);
       const actions=document.createElement('div');actions.className='send-actions';
       const copy=document.createElement('button');copy.className='outline';copy.type='button';copy.textContent='Copier le lien';copy.onclick=()=>copyText(sendUrl(s));actions.append(copy);
-      if(!expired){const toggle=document.createElement('button');toggle.className='outline';toggle.type='button';toggle.textContent=s.disabled?'Activer':'Désactiver';toggle.onclick=async()=>{
+      if(!expired){const toggle=document.createElement('button');toggle.className='outline';toggle.type='button';toggle.textContent=s.disabled?'Activer':'DÃ©sactiver';toggle.onclick=async()=>{
         try{await fetchApi('/sends/'+encodeURIComponent(s.id),'PATCH',{disabled:!s.disabled});s.disabled=!s.disabled;renderSends();}catch(err){message(err.message,true);}
       };actions.append(toggle);}
       const remove=document.createElement('button');remove.className='danger-outline';remove.type='button';remove.textContent='Supprimer';remove.onclick=async()=>{
-        if(!confirm('Supprimer définitivement ce partage ?'))return;
+        if(!confirm('Supprimer dÃ©finitivement ce partage ?'))return;
         try{await fetchApi('/sends/'+encodeURIComponent(s.id),'DELETE');state.sends=state.sends.filter(x=>x.id!==s.id);renderSends();}catch(err){message(err.message,true);}
       };actions.append(remove);
       row.append(head,sub,actions);list.append(row);
@@ -638,13 +638,13 @@
   function renderSendEntries(preferredId=null){
     const select=$('send-entry');
     const previous=preferredId||select.value;
-    select.replaceChildren(new Option('Choisir un identifiant enregistré…',''));
+    select.replaceChildren(new Option('Choisir un identifiant enregistrÃ©â€¦',''));
     const entries=shareableLogins();
     for(const item of entries){
       // Seulement le titre et l'identifiant : jamais de mot de passe dans le DOM.
       const title=String(item.value.name||'Sans nom');
       const username=String(item.value.username||'');
-      select.add(new Option(title+(username?' — '+username:''),item.id));
+      select.add(new Option(title+(username?' â€” '+username:''),item.id));
     }
     if(entries.some(item=>item.id===previous))select.value=previous;
     updateSendPreview();
@@ -652,8 +652,8 @@
   function updateSendPreview(){
     const item=shareableLogins().find(entry=>entry.id===$('send-entry').value);
     $('send-entry-preview').textContent=item?
-      'Fiche : '+String(item.value.name||'Sans nom')+' · Identifiant : '+String(item.value.username||'non renseigné')+' · Mot de passe : ••••••••':
-      (shareableLogins().length?'Sélectionnez la fiche dont vous souhaitez partager le mot de passe.':'Aucun mot de passe enregistré dans le coffre. Créez une fiche Identifiant ou choisissez « Un texte libre ».');
+      'Fiche : '+String(item.value.name||'Sans nom')+' Â· Identifiant : '+String(item.value.username||'non renseignÃ©')+' Â· Mot de passe : â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢':
+      (shareableLogins().length?'SÃ©lectionnez la fiche dont vous souhaitez partager le mot de passe.':'Aucun mot de passe enregistrÃ© dans le coffre. CrÃ©ez une fiche Identifiant ou choisissez Â« Un texte libre Â».');
   }
   function updateSendMode(){
     const isLogin=$('send-mode-login').checked;
@@ -672,16 +672,16 @@
     switchTab('send');
     renderSendEntries(id);
     $('send-entry').focus();
-    message('Vérifiez la fiche sélectionnée, puis créez le lien de partage.');
+    message('VÃ©rifiez la fiche sÃ©lectionnÃ©e, puis crÃ©ez le lien de partage.');
   }
   function buildSendContent(){
     if($('send-mode-text').checked){
       const text=$('send-text').value;
-      if(!text.trim())throw Error('Saisissez un texte à partager.');
+      if(!text.trim())throw Error('Saisissez un texte Ã  partager.');
       return {text,hidden:false,defaultName:'Partage du '+new Date().toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})};
     }
     const item=shareableLogins().find(entry=>entry.id===$('send-entry').value);
-    if(!item)throw Error('Choisissez un mot de passe enregistré dans votre coffre.');
+    if(!item)throw Error('Choisissez un mot de passe enregistrÃ© dans votre coffre.');
     const v=item.value;
     const title=String(v.name||'Sans nom');
     const lines=['Fiche : '+title];
@@ -691,7 +691,7 @@
     if(note)lines.push('','Message : '+note);
     const text=lines.join('\n');
     if(text.length>20000)throw Error('Ce partage est trop volumineux.');
-    return {text,hidden:true,defaultName:'Accès — '+title.slice(0,140),title};
+    return {text,hidden:true,defaultName:'AccÃ¨s â€” '+title.slice(0,140),title};
   }
   async function createSend(e){
     e.preventDefault();message();
@@ -703,9 +703,9 @@
       const {text,hidden}=content;
       const name=$('send-name').value.trim()||content.defaultName;
       const rawLimit=$('send-max').value.trim(),pass=$('send-password').value;
-      if(pass && pass.length<8)throw Error('Le mot de passe du partage doit avoir au moins 8 caractères.');
+      if(pass && pass.length<8)throw Error('Le mot de passe du partage doit avoir au moins 8 caractÃ¨res.');
       if(rawLimit && (!Number.isInteger(Number(rawLimit))||Number(rawLimit)<1||Number(rawLimit)>1000))throw Error('Nombre de lectures invalide.');
-      if(content.title&&!confirm('Partager le mot de passe de « '+content.title+' » ?\n\nLe destinataire pourra lire ce mot de passe avec le lien.'))return;
+      if(content.title&&!confirm('Partager le mot de passe de Â« '+content.title+' Â» ?\n\nLe destinataire pourra lire ce mot de passe avec le lien.'))return;
       const keyBytes=rand(32),sendKey=await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['encrypt','decrypt']);
       const token=urlB64(rand(32)),key=urlB64(keyBytes);
       const payload=await encrypt({kind:'text',name,text,hidden},sendKey);
@@ -717,7 +717,7 @@
         maxViews:rawLimit?Number(rawLimit):null,password:pass||null,payload,ownerPayload
       });
       if(!popupActive(ticket)||checkInactivity()||!state.key)return;
-      // Toujours montrer le lien, même si le presse-papiers ou l'actualisation échoue.
+      // Toujours montrer le lien, mÃªme si le presse-papiers ou l'actualisation Ã©choue.
       const link=state.origin+'/s/'+token+'#k='+key;
       $('send-result-link').value=link;
       $('send-created').hidden=false;
@@ -726,7 +726,7 @@
       $('send-copy').focus();
       const copied=await copyText(link);
       if(!popupActive(ticket)||checkInactivity()||!state.key)return;
-      message(copied?'Send créé : lien copié.':'Send créé : copiez le lien avec le bouton ci-dessus.',!copied);
+      message(copied?'Send crÃ©Ã© : lien copiÃ©.':'Send crÃ©Ã© : copiez le lien avec le bouton ci-dessus.',!copied);
       try{await loadSends();if(popupActive(ticket)&&state.key)renderSends();}
       catch(err){if(popupActive(ticket)&&state.key)console.warn('Actualisation des Send impossible :',err.message);}
     }catch(err){if(popupActive(ticket)&&state.key)message(err.message,true);}
@@ -734,8 +734,8 @@
   }
   async function copyText(value){
     if(checkInactivity())return false;
-    try{await navigator.clipboard.writeText(value);message('Copié. Le presse-papiers peut être lu par d’autres applications.');return true;}
-    catch{message('Copie refusée par le navigateur : sélectionnez et copiez manuellement.',true);return false;}
+    try{await navigator.clipboard.writeText(value);message('CopiÃ©. Le presse-papiers peut Ãªtre lu par dâ€™autres applications.');return true;}
+    catch{message('Copie refusÃ©e par le navigateur : sÃ©lectionnez et copiez manuellement.',true);return false;}
   }
   function randomBelow(n){
     if(n<=0||n>256)throw Error('Choix invalide.');
@@ -745,7 +745,7 @@
   const groups={upper:'ABCDEFGHJKLMNPQRSTUVWXYZ',lower:'abcdefghijkmnopqrstuvwxyz',digits:'23456789',symbols:'!@#$%&*?_+-='};
   function createPassword(){
     const selected=Object.keys(groups).filter(k=>$(k).checked);
-    if(!selected.length){message('Sélectionnez au moins une catégorie.',true);return '';}
+    if(!selected.length){message('SÃ©lectionnez au moins une catÃ©gorie.',true);return '';}
     const length=Math.max(12,Math.min(64,Number($('length').value)||24));
     const chars=selected.map(k=>groups[k][randomBelow(groups[k].length)]);
     const pool=selected.map(k=>groups[k]).join('');
@@ -764,15 +764,15 @@
     $('idle-minutes').value=String(idleMinutes);
     state.siteOrigin=await activeSiteOrigin();
     screen('login');
-    if(!await permissionFor(state.origin,false))message('Serveur non autorisé. Vérifiez les permissions Edge pour cette extension.',true);
+    if(!await permissionFor(state.origin,false))message('Serveur non autorisÃ©. VÃ©rifiez les permissions Edge pour cette extension.',true);
   }
   $('login-form').addEventListener('submit',login);
   $('lock').onclick=()=>lock();$('settings-lock').onclick=()=>lock();
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
   $('search').oninput=renderList;$('filter').onchange=()=>{state.siteOnly=false;renderList();};
   $('matched').onclick=()=>{
-    if(!state.siteOrigin)return message('Impossible de lire l’adresse de cet onglet.',true);
-    state.siteOnly=!state.siteOnly;renderList();message(state.siteOnly?'Identifiants du site actif : '+state.siteOrigin:'Tous les éléments.');
+    if(!state.siteOrigin)return message('Impossible de lire lâ€™adresse de cet onglet.',true);
+    state.siteOnly=!state.siteOnly;renderList();message(state.siteOnly?'Identifiants du site actif : '+state.siteOrigin:'Tous les Ã©lÃ©ments.');
   };
   $('add').onclick=()=>openEditor();
   $('detail-back').onclick=()=>{showArea('list');renderList();};
@@ -788,7 +788,7 @@
     const origin=state.siteOrigin;if(!origin||!origin.startsWith('https://'))return;
     try{
       await enableAssistantForSite(origin,await currentSiteTab());
-      message('Remplissage automatique activé pour ce site.');updateSiteSuggestions();
+      message('Remplissage automatique activÃ© pour ce site.');updateSiteSuggestions();
       await probeActiveSite();
     }catch(err){message(err.message,true);}
   };
@@ -804,39 +804,39 @@
   async function updateBrowserPasswordSetting(){
     const node=$('browser-save-status'),button=$('disable-browser-save');
     if(!chrome.privacy?.services?.passwordSavingEnabled){
-      node.textContent='Edge ne permet pas à cette extension de piloter ce réglage. Ouvrez les paramètres Edge > Mots de passe et désactivez « Proposer d’enregistrer les mots de passe ».';
+      node.textContent='Edge ne permet pas Ã  cette extension de piloter ce rÃ©glage. Ouvrez les paramÃ¨tres Edge > Mots de passe et dÃ©sactivez Â« Proposer dâ€™enregistrer les mots de passe Â».';
       button.disabled=true;return;
     }
     try{
       const current=await chrome.privacy.services.passwordSavingEnabled.get({});
       if(current.value===false){
-        node.textContent='La sauvegarde des mots de passe dans Edge est déjà désactivée.';
+        node.textContent='La sauvegarde des mots de passe dans Edge est dÃ©jÃ  dÃ©sactivÃ©e.';
         button.disabled=true;
       }else if(!['controllable_by_this_extension','controlled_by_this_extension'].includes(current.levelOfControl)){
-        node.textContent='Ce réglage est géré ailleurs. Désactivez « Proposer d’enregistrer les mots de passe » dans les paramètres Edge.';
+        node.textContent='Ce rÃ©glage est gÃ©rÃ© ailleurs. DÃ©sactivez Â« Proposer dâ€™enregistrer les mots de passe Â» dans les paramÃ¨tres Edge.';
         button.disabled=true;
       }else{
         node.textContent='Edge peut encore proposer de sauvegarder les mots de passe.';
         button.disabled=false;
       }
-    }catch{node.textContent='Impossible de lire le réglage Edge. Utilisez les paramètres du navigateur.';button.disabled=true;}
+    }catch{node.textContent='Impossible de lire le rÃ©glage Edge. Utilisez les paramÃ¨tres du navigateur.';button.disabled=true;}
   }
   $('disable-browser-save').onclick=async()=>{
     const button=$('disable-browser-save');button.disabled=true;
     try{
-      if(!chrome.privacy?.services?.passwordSavingEnabled)throw Error('Cette version d’Edge ne prend pas en charge cette option.');
+      if(!chrome.privacy?.services?.passwordSavingEnabled)throw Error('Cette version dâ€™Edge ne prend pas en charge cette option.');
       await chrome.privacy.services.passwordSavingEnabled.set({value:false,scope:'regular'});
       await updateBrowserPasswordSetting();
-      message('Les propositions de sauvegarde d’Edge sont désactivées. Datensis Safe reste actif.');
-    }catch(err){message('Impossible de modifier le réglage Edge : '+err.message,true);await updateBrowserPasswordSetting();}
+      message('Les propositions de sauvegarde dâ€™Edge sont dÃ©sactivÃ©es. Datensis Safe reste actif.');
+    }catch(err){message('Impossible de modifier le rÃ©glage Edge : '+err.message,true);await updateBrowserPasswordSetting();}
   };
   $('idle-minutes').onchange=async()=>{
     const n=Number($('idle-minutes').value);
     if(!IDLE_OPTIONS.includes(n))return;
     idleMinutes=n;
     armInactivityWatchdog();
-    try{await chrome.storage.local.set({datensisStockLockMinutes:n});message(n===0?'Inactivité désactivée. La fermeture verrouille toujours le coffre.':'Verrouillage automatique : '+n+' minute(s).');}
-    catch{message('Préférence non enregistrée, mais appliquée à cette session.',true);}
+    try{await chrome.storage.local.set({datensisStockLockMinutes:n});message(n===0?'InactivitÃ© dÃ©sactivÃ©e. La fermeture verrouille toujours le coffre.':'Verrouillage automatique : '+n+' minute(s).');}
+    catch{message('PrÃ©fÃ©rence non enregistrÃ©e, mais appliquÃ©e Ã  cette session.',true);}
     checkInactivity();
   };
   $('generate').onclick=()=>{$('generated').value=createPassword();};
@@ -846,7 +846,7 @@
   $('open-website').onclick=async()=>{try{await chrome.tabs.create({url:state.origin+'/vault'});}catch(err){message(err.message,true);}};
   // Le panneau GLOBAL reste ouvert pendant la navigation dans le navigateur.
   // Un changement d onglet ne verrouille pas le coffre et ne doit pas
-  // laisser le filtre « site actif » sur un domaine precedent.
+  // laisser le filtre Â« site actif Â» sur un domaine precedent.
   const refreshActiveSite = async () => {
     const origin=await activeSiteOrigin();
     if(state.siteOrigin!==origin){
@@ -900,3 +900,5 @@
   $('generated').value=createPassword();
   init().catch(err=>message(err.message,true));
 })();
+
+

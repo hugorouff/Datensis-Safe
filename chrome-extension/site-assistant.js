@@ -1,7 +1,7 @@
 /* Datensis Safe - remplissage et proposition de sauvegarde sur les sites autorises.
  * Les champs du formulaire ne sont lus pour une proposition d'enregistrement
  * qu'apres une saisie de l'utilisateur. Le mot de passe est transmis au panneau
- * exclusivement apres clic sur « Enregistrer dans Datensis Safe ».
+ * exclusivement apres clic sur Â« Enregistrer dans Datensis Safe Â».
  * Aucun identifiant ou mot de passe n'est conserve dans chrome.storage.
  */
 'use strict';
@@ -66,7 +66,7 @@
     }
     if (request?.type !== 'datensis-stock-fill') return false;
     if (request.origin !== location.origin || typeof request.password !== 'string' || !request.password) {
-      sendResponse({filled:false,error:'Le site ouvert ne correspond pas à cet identifiant.'});return false;
+      sendResponse({filled:false,error:'Le site ouvert ne correspond pas Ã  cet identifiant.'});return false;
     }
     const passwords = [...document.querySelectorAll('input[type="password"]')].filter(editable);
     if (!passwords.length) {
@@ -85,7 +85,7 @@
     }
     // Ne pas remplir un formulaire de changement de mot de passe ou d'inscription.
     if (passwords.length !== 1 || /(?:new.password|confirm|repeat)/i.test(passwords[0].autocomplete||'')) {
-      sendResponse({filled:false,error:'Plusieurs champs de mot de passe détectés : remplissage manuel nécessaire.'});return false;
+      sendResponse({filled:false,error:'Plusieurs champs de mot de passe dÃ©tectÃ©s : remplissage manuel nÃ©cessaire.'});return false;
     }
     const pwd = passwords[0];
     const form = pwd.form || pwd.closest('form') || document;
@@ -117,7 +117,7 @@
   // Pas de bouton flottant permanent sur les sites visites.
   // Proposition de sauvegarde seulement apres une SAISIE volontaire dans un
   // formulaire de connexion compatible. Jamais sur inscription/changement de MDP.
-  const vaultOrigin='https://192.168.1.28';
+  const vaultOrigin='https://datensis-safe';
   let draftApproved=false, draftInput=null, dismissed=false;
   let captureTimer=null, saveHost=null;
   const captureFields=()=>{
@@ -141,7 +141,7 @@
     const card=document.createElement('div');
     card.style.cssText='pointer-events:auto;background:#fff;color:#16444a;border:1px solid #82c4a8;border-radius:13px;box-shadow:0 8px 32px #00222e50;padding:13px;font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif';
     const title=document.createElement('strong');title.textContent='Enregistrer cet identifiant ?';title.style.cssText='display:block;margin-bottom:7px';
-    const description=document.createElement('p');description.textContent='Ajouter ce compte à Datensis Safe pour '+location.hostname+' ?';description.style.cssText='margin:0 0 10px;color:#497077';
+    const description=document.createElement('p');description.textContent='Ajouter ce compte Ã  Datensis Safe pour '+location.hostname+' ?';description.style.cssText='margin:0 0 10px;color:#497077';
     const actions=document.createElement('div');actions.style.cssText='display:flex;gap:7px;flex-wrap:wrap';
     const yes=document.createElement('button');yes.type='button';yes.textContent='Enregistrer dans Datensis Safe';yes.style.cssText='cursor:pointer;border:0;border-radius:8px;padding:9px 10px;background:#00778b;color:white;font:600 12px system-ui';
     const no=document.createElement('button');no.type='button';no.textContent='Ignorer';no.style.cssText='cursor:pointer;border:1px solid #c4ded6;border-radius:8px;padding:9px 10px;background:white;color:#16444a;font:600 12px system-ui';
@@ -177,3 +177,5 @@
     },true);
   }
 })();
+
+
