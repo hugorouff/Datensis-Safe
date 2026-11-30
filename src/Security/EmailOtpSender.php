@@ -18,7 +18,7 @@ final class EmailOtpSender
     public function send(string $recipient, string $code): void
     {
         // Ne jamais accorder l'acces si le transport est null://null (aucun envoi reel).
-        if (!str_starts_with($this->brevoDsn, 'brevo+api://') || !filter_var($this->from, FILTER_VALIDATE_EMAIL)) {
+        if (!str_starts_with($this->brevoDsn, 'brevo+api://') || (!filter_var($this->from, FILTER_VALIDATE_EMAIL) || str_ends_with($this->from, '.invalid'))) {
             throw new \RuntimeException('Brevo non configure. Definir MAILER_DSN et MAILER_FROM dans .env.local.');
         }
         $email = (new Email())

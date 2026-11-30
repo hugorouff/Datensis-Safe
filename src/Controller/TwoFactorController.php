@@ -7,6 +7,8 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Security\EmailOtpCode;
 use App\Security\EmailOtpSender;
+use App\Security\TrustedDevice;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -18,10 +20,11 @@ use Symfony\Component\Routing\Attribute\Route;
 /** Double facteur obligatoire par e-mail via Brevo. Aucune suppression des secrets TOTP historiques. */
 final class TwoFactorController extends AbstractController
 {
-    private const POLICY = 'brevo-email-v1';
+    private const POLICY = 'brevo-email-v2';
 
     public function __construct(
         #[Autowire('%app.vault_2fa_enabled%')] private readonly bool $enabled,
+        private readonly TrustedDevice $trusted,
     ) {}
 
     #[Route('/2fa', name: 'app_twofactor_challenge', methods: ['GET'])]
@@ -30,8 +33,7 @@ final class TwoFactorController extends AbstractController
         $user = $this->getUser();
         if (!$this->enabled) return $this->redirectToRoute('app_home');
         if (!$user instanceof User) return $this->redirectToRoute('app_login');
-        if ($request->getSession()->get('vault_2fa_ok') === $user->getId()
-            && $request->getSession()->get('vault_2fa_policy') === self::POLICY) {
+        if ($this->trusted->valid($user, 'web', $request->cookies->get(TrustedDevice::COOKIE))) {
             return $this->redirectToRoute('app_home');
         }
         return $this->render('auth/two_factor.html.twig', ['email' => $user->getEmail()]);
@@ -111,7 +113,9 @@ final class TwoFactorController extends AbstractController
         $session->remove('otp_mail_pending');
         $session->set('vault_2fa_ok', $user->getId());
         $session->set('vault_2fa_policy', self::POLICY);
-        return $this->json(['ok' => true]);
+        $response = $this->json(['ok' => true]);
+        $response->headers->setCookie(Cookie::create(TrustedDevice::COOKIE, $this->trusted->issue($user, 'web'), time() + TrustedDevice::TTL, '/', null, true, true, false, Cookie::SAMESITE_LAX));
+        return $response;
     }
 
     #[Route('/2fa/lock', name: 'app_twofactor_lock', methods: ['POST'])]

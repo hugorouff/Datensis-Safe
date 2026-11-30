@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Security\TrustedDevice;
+use App\Security\LoginLockout;
+use App\Security\EmailOtpSender;
+use App\Security\EmailOtpCode;
 use App\Entity\SecureSend;
 use App\Entity\VaultEntry;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +31,9 @@ final class ExtensionApiController extends AbstractController
 {
     public function __construct(
         #[Autowire('%app.vault_2fa_enabled%')] private readonly bool $twoFactorEnabled,
+        private readonly TrustedDevice $trusted,
+        private readonly LoginLockout $lockout,
+        private readonly EmailOtpSender $otpSender,
     ) {}
 
     private function respond(array $value, int $status = 200): JsonResponse
@@ -35,6 +42,13 @@ final class ExtensionApiController extends AbstractController
             'Cache-Control' => 'no-store, private',
             'Pragma' => 'no-cache',
         ]);
+    }
+
+    private function blocked(int $seconds): JsonResponse
+    {
+        $response = $this->respond(['error' => 'Connexion temporairement bloquee apres cinq tentatives incorrectes.', 'retryAfter' => $seconds], 429);
+        $response->headers->set('Retry-After', (string) $seconds);
+        return $response;
     }
 
     private function input(Request $request): ?array
@@ -59,18 +73,23 @@ final class ExtensionApiController extends AbstractController
         return json_encode(['v' => 1, 'iv' => $payload['iv'], 'data' => $payload['data']], JSON_THROW_ON_ERROR);
     }
 
+    private function sessionHash(string $token): string
+    {
+        return hash('sha256', ($this->twoFactorEnabled ? 'safe-2fa-v2|' : '').$token);
+    }
+
     private function account(Request $request, EntityManagerInterface $em): ?User
     {
-        if ($this->twoFactorEnabled) return null; // Bloquer toute API si la 2FA est reactivee avant d'implementer son challenge pour l'extension.
         $header = (string) $request->headers->get('Authorization', '');
         if (!preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', $header, $match)) return null;
-        $tokenHash = hash('sha256', $match[1]);
+        $tokenHash = $this->sessionHash($match[1]);
         $userId = $em->getConnection()->fetchOne(
             'SELECT owner_id FROM vault_extension_session WHERE token_hash = :hash AND expires_at > :now',
             ['hash' => $tokenHash, 'now' => time()]
         );
         $user = is_string($userId) ? $em->getRepository(User::class)->find($userId) : null;
         if (!$user || $user->isDisabled() || $user->needsPasswordChange() || in_array('ROLE_ADMIN', $user->getRoles(), true)) return null;
+        if ($this->twoFactorEnabled && !$this->trusted->valid($user, 'extension', $request->headers->get('X-Datensis-Trusted-Device'))) return null;
         return $user;
     }
 
@@ -116,8 +135,9 @@ final class ExtensionApiController extends AbstractController
         EntityManagerInterface $em,
         UserPasswordHasherInterface $hasher,
         #[Target('vault_extension_login')] RateLimiterFactoryInterface $loginLimiter,
+        #[Target('vault_email_otp_send')] RateLimiterFactoryInterface $sendLimiter,
+        #[Target('vault_email_otp_verify')] RateLimiterFactoryInterface $verifyLimiter,
     ): JsonResponse {
-        if ($this->twoFactorEnabled) return $this->respond(['error' => '2FA activee : connexion par extension indisponible jusqu a prise en charge du challenge.'], 423);
         $host = $request->getHost();
         if (!$request->isSecure() && !in_array($host, ['localhost', '127.0.0.1'], true)) {
             return $this->respond(['error' => 'HTTPS obligatoire.'], 403);
@@ -128,6 +148,8 @@ final class ExtensionApiController extends AbstractController
         if (strlen($email) > 180 || !is_string($password) || strlen($password) > 1024 || strlen($password) === 0) {
             return $this->respond(['error' => 'Identifiants incorrects.'], 401);
         }
+        $remaining = $this->lockout->remaining($email);
+        if ($remaining > 0) return $this->blocked($remaining);
         $ip = (string) $request->getClientIp();
         $identity = hash('sha256', $ip . '|' . $email);
         $limiter = $loginLimiter->create($identity);
@@ -142,9 +164,15 @@ final class ExtensionApiController extends AbstractController
             return $response;
         }
         $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
-        if (!$user instanceof User || $user->isDisabled() || !$hasher->isPasswordValid($user, $password)) {
+        if (!$user instanceof User || !$hasher->isPasswordValid($user, $password)) {
+            $remaining = $this->lockout->failure($email);
+            if ($remaining > 0) return $this->blocked($remaining);
             return $this->respond(['error' => 'Identifiants incorrects.'], 401);
         }
+        if ($user->isDisabled()) return $this->respond(['error' => 'Identifiants incorrects.'], 401);
+        $remaining = $this->lockout->remaining($email);
+        if ($remaining > 0) return $this->blocked($remaining);
+        $this->lockout->success($email);
         if ($hasher->needsRehash($user)) {
             $user->setPasswordHash($hasher->hashPassword($user, $password));
             $em->flush();
@@ -162,30 +190,84 @@ final class ExtensionApiController extends AbstractController
             ], 503);
         }
 
+        // Aucune donnee du coffre ni jeton de session avant le second facteur.
+        $deviceToken = $input['trustedDevice'] ?? null;
+        if ($this->twoFactorEnabled && !$this->trusted->valid($user, 'extension', $deviceToken)) {
+            $challenge = $input['challenge'] ?? null;
+            $code = $input['otp'] ?? null;
+            if ($challenge === null && $code === null) {
+                if (!$sendLimiter->create($user->getId())->consume(1)->isAccepted()) {
+                    return $this->respond(['error' => 'Trop de demandes de code. Reessayez dans 15 minutes.'], 429);
+                }
+                $issued = EmailOtpCode::issue($user->getId(), time());
+                $challenge = bin2hex(random_bytes(24));
+                $hash = $this->trusted->challengeHash($user, $challenge, $issued['code']);
+                $conn->executeStatement('DELETE FROM vault_extension_session WHERE expires_at <= :now', ['now' => time()]);
+                $conn->insert('vault_extension_session', [
+                    'id' => Uuid::v4()->toRfc4122(), 'owner_id' => $user->getId(),
+                    'token_hash' => $hash, 'expires_at' => time() + 300,
+                ]);
+                try { $this->otpSender->send($user->getEmail(), $issued['code']); }
+                catch (\Throwable) {
+                    $conn->executeStatement('DELETE FROM vault_extension_session WHERE token_hash = :hash', ['hash' => $hash]);
+                    return $this->respond(['error' => 'Envoi du code impossible. Verifiez la messagerie Brevo.'], 503);
+                }
+                $limiter->reset();
+                return $this->respond(['otpRequired' => true, 'challenge' => $challenge]);
+            }
+            if (!$verifyLimiter->create($user->getId())->consume(1)->isAccepted()) {
+                return $this->respond(['error' => 'Trop de tentatives de verification. Reessayez dans 15 minutes.'], 429);
+            }
+            if (!is_string($challenge) || !preg_match('/^[a-f0-9]{48}$/D', $challenge) || !is_string($code) || !preg_match('/^[0-9]{6}$/D', $code)) {
+                return $this->respond(['error' => 'Code invalide.'], 403);
+            }
+            // La suppression conditionnelle garantit un usage unique, meme en concurrence.
+            $consumed = $conn->executeStatement('DELETE FROM vault_extension_session WHERE owner_id = :uid AND token_hash = :hash AND expires_at > :now', [
+                'uid' => $user->getId(), 'hash' => $this->trusted->challengeHash($user, $challenge, $code), 'now' => time(),
+            ]);
+            if ($consumed !== 1) return $this->respond(['error' => 'Code incorrect ou expire. Demandez un nouveau code.'], 403);
+            $deviceToken = $this->trusted->issue($user, 'extension');
+        }
+
         // Lire le coffre avant de delivrer un jeton : si une requete echoue,
         // aucune session orpheline n'est creee.
         $vaultState = $this->stateData($em, $user);
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $expires = time() + 600;
-        $conn->transactional(static function ($transaction) use ($token, $expires, $user): void {
+        $expires = time() + 900;
+        if ($this->twoFactorEnabled) $expires = min($expires, (int) explode('.', $deviceToken, 2)[0]);
+        $sessionHash = $this->sessionHash($token);
+        $conn->transactional(static function ($transaction) use ($sessionHash, $expires, $user): void {
             $transaction->executeStatement('DELETE FROM vault_extension_session WHERE expires_at <= :now', ['now' => time()]);
             $transaction->insert('vault_extension_session', [
                 'id' => Uuid::v4()->toRfc4122(),
                 'owner_id' => $user->getId(),
-                'token_hash' => hash('sha256', $token),
+                'token_hash' => $sessionHash,
                 'expires_at' => $expires,
             ]);
         });
         // Une connexion reussie ne doit pas maintenir le compteur de tentatives sature.
         $limiter->reset();
-        return $this->respond(['token' => $token, 'expiresAt' => $expires, 'state' => $vaultState]);
+        return $this->respond(['token' => $token, 'expiresAt' => $expires, 'state' => $vaultState, 'trustedDevice' => $this->twoFactorEnabled ? $deviceToken : null]);
     }
 
     #[Route('/state', name: 'app_ext_state', methods: ['GET'])]
     public function state(Request $request, EntityManagerInterface $em): JsonResponse
     {
         $user = $this->account($request, $em);
-        return $user ? $this->respond($this->stateData($em, $user)) : $this->respond(['error' => 'Session extension invalide ou expiree.'], 401);
+        if (!$user) return $this->respond(['error' => 'Reconnectez-vous pour continuer.'], 401);
+        $now = time();
+        $token = substr((string) $request->headers->get('Authorization'), 7);
+        $hash = $this->sessionHash($token);
+        $expires = $now + 900;
+        if ($this->twoFactorEnabled) $expires = min($expires, (int) explode('.', (string) $request->headers->get('X-Datensis-Trusted-Device'), 2)[0]);
+        $conn = $em->getConnection();
+        // Renouvellement glissant uniquement sur une session encore valide.
+        $conn->executeStatement('UPDATE vault_extension_session SET expires_at = :expires WHERE token_hash = :hash AND owner_id = :uid AND expires_at > :now AND expires_at < :threshold', [
+            'expires' => $expires, 'hash' => $hash, 'uid' => $user->getId(), 'now' => $now, 'threshold' => $now + 450,
+        ]);
+        $actual = $conn->fetchOne('SELECT expires_at FROM vault_extension_session WHERE token_hash = :hash AND owner_id = :uid AND expires_at > :now', ['hash' => $hash, 'uid' => $user->getId(), 'now' => $now]);
+        if ($actual === false) return $this->respond(['error' => 'Reconnectez-vous pour continuer.'], 401);
+        return $this->respond($this->stateData($em, $user) + ['expiresAt' => (int) $actual]);
     }
 
     #[Route('/initialize', name: 'app_ext_initialize', methods: ['POST'])]
@@ -325,7 +407,7 @@ final class ExtensionApiController extends AbstractController
     {
         $header = (string) $request->headers->get('Authorization', '');
         if (preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', $header, $parts)) {
-            $em->getConnection()->executeStatement('DELETE FROM vault_extension_session WHERE token_hash = :hash', ['hash' => hash('sha256', $parts[1])]);
+            $em->getConnection()->executeStatement('DELETE FROM vault_extension_session WHERE token_hash = :hash', ['hash' => $this->sessionHash($parts[1])]);
         }
         return $this->respond(['ok' => true]);
     }

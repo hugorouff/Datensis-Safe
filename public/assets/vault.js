@@ -43,21 +43,25 @@
       // onglet change de compte. Toujours verifier l'identite avant d'ecrire.
       const check=await fetch('/api/vault/csrf',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
       let session;
+      if(check.status===401 || check.redirected){lock();location.assign('/login');throw Error('Reconnectez-vous pour continuer.');}
       try{session=await globalThis.DatensisReadJson(check);}catch{throw Error('Session expirée : reconnectez-vous puis rechargez le coffre.');}
+      if(session?.code==='TWO_FACTOR_REQUIRED'){lock();location.assign('/2fa');throw Error('Vérification requise.');}
       if(!check.ok||!session?.csrfToken)throw Error(session?.error||'Session expirée : reconnectez-vous.');
       // Comparer des identifiants immuables, et non des e-mails qui peuvent changer.
       // En cas de page ancienne, ne pas contourner la protection : recharger.
       const expected=String($('app-shell').dataset.accountId||'').trim();
       const actual=String(session.accountId||'').trim();
       if(!expected||!actual||expected!==actual){
-        throw Error('La session ne correspond plus à ce coffre. Rechargez la page et reconnectez-vous au bon compte avant de modifier.');
+        lock();location.reload();throw Error('Le compte a changé. Rechargez le coffre du bon compte.');
       }
       opts.headers['Content-Type']='application/json';
       opts.headers['X-CSRF-Token']=session.csrfToken;
       opts.body=JSON.stringify(body??{});
     }
     const r=await fetch(path,opts);let data;
+    if(r.status===401||r.redirected){lock();location.assign('/login');throw Error('Reconnectez-vous pour continuer.');}
     data=await globalThis.DatensisReadJson(r);
+    if(data?.code==='TWO_FACTOR_REQUIRED'){lock();location.assign('/2fa');throw Error('Vérification requise.');}
     if(!r.ok)throw Error(data.error||'Erreur serveur.');return data;
   }
   async function vaultKey(passphrase,salt,kdfVersion=2) {
@@ -228,8 +232,8 @@
     $('item-form').reset();$('send-form').reset();$('send-result-link').value='';$('send-created').hidden=true;$('item-details').replaceChildren();$('items-list').replaceChildren();$('sends-list').replaceChildren();$('search-input').value='';$('generator-result').value='';
     $('app-unlocked').hidden=true;$('lock-surface').hidden=false;
     $('vault-passphrase').value='';$('vault-confirm').value='';lockError();
-    otpRequired=otpEnabled;$('unlock-otp-wrap').hidden=!otpRequired;$('unlock-otp').required=otpRequired;
-    serverLock();if(!document.hidden)$('vault-passphrase').focus();
+    otpRequired=false;$('unlock-otp-wrap').hidden=!otpRequired;$('unlock-otp').required=otpRequired;
+    if(!document.hidden)$('vault-passphrase').focus();
   }
   $('lock-btn').onclick=lock;$('top-lock').onclick=lock;$('settings-lock').onclick=lock;
   function closeNav(){$('sidebar').classList.remove('open');$('sidebar-backdrop').classList.remove('visible');}

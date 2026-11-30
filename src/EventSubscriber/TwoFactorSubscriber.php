@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\EventSubscriber;
 
 use App\Entity\User;
+use App\Security\TrustedDevice;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -19,6 +20,7 @@ final class TwoFactorSubscriber
     public function __construct(
         private readonly Security $security,
         #[Autowire('%app.vault_2fa_enabled%')] private readonly bool $enabled,
+        private readonly TrustedDevice $trusted,
     ) {}
 
     #[AsEventListener(event: LoginSuccessEvent::class)]
@@ -38,14 +40,13 @@ final class TwoFactorSubscriber
         if (!$this->enabled || !$event->isMainRequest()) return;
         $request = $event->getRequest();
         $path = $request->getPathInfo();
-        if (preg_match('#^/(?:assets/|icons/|login$|register$|s/|api/send-public/|manifest\.webmanifest$|sw\.js$)#', $path)) return;
+        if (preg_match('#^/(?:assets/|icons/|api/extension/|invitation/|contribute/|login$|register$|s/|api/send-public/|manifest\.webmanifest$|sw\.js$)#', $path)) return;
         if (in_array($path, ['/2fa', '/2fa/send', '/2fa/verify', '/2fa/lock', '/logout', '/auth/session'], true)) return;
         $user = $this->security->getUser();
         if (!$user instanceof User) return;
-        if ($request->getSession()->get('vault_2fa_ok') === $user->getId()
-            && $request->getSession()->get('vault_2fa_policy') === 'brevo-email-v1') return;
+        if ($this->trusted->valid($user, 'web', $request->cookies->get(TrustedDevice::COOKIE))) return;
         $event->setResponse(str_starts_with($path, '/api/')
-            ? new JsonResponse(['error' => 'Verification par e-mail obligatoire.'], 403, ['Cache-Control' => 'no-store'])
+            ? new JsonResponse(['error' => 'Verification par e-mail obligatoire.', 'code' => 'TWO_FACTOR_REQUIRED'], 403, ['Cache-Control' => 'no-store'])
             : new RedirectResponse('/2fa', 302, ['Cache-Control' => 'no-store']));
     }
 }

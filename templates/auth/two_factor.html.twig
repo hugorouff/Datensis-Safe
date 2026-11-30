@@ -8,7 +8,7 @@
   <section class="auth-panel"><div class="auth-card">
     <div class="eyebrow">VÉRIFICATION PAR E-MAIL · BREVO</div>
     <h2>Vérifier mon identité</h2>
-    <p class="muted">Un code à 6 chiffres sera envoyé à <strong>{{ email }}</strong>. Il expire après 5 minutes.</p>
+    <p class="muted">Un code à 6 chiffres sera envoyé à <strong>{{ email }}</strong>. Il expire après 5 minutes. Après validation, ce navigateur sera reconnu pendant 14 jours.</p>
     <p id="otp-send-status" class="muted" role="status">Envoi en cours…</p>
     <form id="otp-page-form" class="form-stack">
       <label>Code reçu par e-mail<input id="otp-page-code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus placeholder="000000"></label>
@@ -21,4 +21,4 @@
 </div>
 {% endblock %}
 {% block head %}<meta name="twofa-csrf" content="{{ csrf_token('2fa') }}">{% endblock %}
-{% block scripts %}<script defer src="{{ asset('assets/otp-page.js') }}?v=20261130-invitations"></script>{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/otp-page.js') }}?v=20261130-brevo2fa"></script>{% endblock %}

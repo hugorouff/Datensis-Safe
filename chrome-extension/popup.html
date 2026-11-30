@@ -18,6 +18,11 @@
       <input id="login-email" type="email" autocomplete="off" maxlength="180" required placeholder="vous@entreprise.fr">
       <label for="login-password">Mot de passe principal</label>
       <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du coffre">
+      <div id="login-otp-wrap" hidden>
+        <label for="login-otp">Code reçu par e-mail</label>
+        <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000">
+        <button id="login-otp-resend" type="button">Demander un nouveau code</button>
+      </div>
       <button id="login-submit" class="primary block" type="submit">Se connecter et déverrouiller</button>
     </form>
     <p id="login-message" class="message" role="status" aria-live="polite"></p>

@@ -7,6 +7,7 @@
   async function post(path,body={}){
     const res=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(body)});
+    if(res.status===401||res.redirected){location.replace('/login');throw Error('Reconnectez-vous pour continuer.');}
     const data=await globalThis.DatensisReadJson(res);if(!res.ok)throw Error(data.error||'Une erreur est survenue.');return data;
   }
   async function send(){error.hidden=true;const btn=document.getElementById('otp-page-resend');btn.disabled=true;

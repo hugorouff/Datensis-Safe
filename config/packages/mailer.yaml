@@ -1,5 +1,6 @@
 framework:
     mailer:
+        message_bus: false
         dsn: '%env(MAILER_DSN)%'
         headers:
             From: '%env(default:app.default_mailer_from:MAILER_FROM)%'

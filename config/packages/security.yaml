@@ -30,7 +30,7 @@ security:
                 target: app_login
                 enable_csrf: true
             login_throttling:
-                max_attempts: 5
+                max_attempts: 20
                 interval: '15 minutes'
 
     access_control:

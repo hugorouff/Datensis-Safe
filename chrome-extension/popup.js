@@ -1,4 +1,4 @@
-/* Datensis Safe mini-coffre. Aucun secret, jeton ou cle persistant.
+/* Datensis Safe mini-coffre. Seule la preuve de confiance 2FA est persistante.
  * Les secrets ne vivent que dans la memoire du panneau lateral.
  * Le panneau garde seul les cles de chiffrement et autorise le remplissage automatique
  * sur les origines enregistrees, tant qu'il reste de-verrouille.
@@ -11,7 +11,7 @@
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
   const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
   const icons = {login:'◆',note:'▤',card:'▣',identity:'◎',ssh:'⌘'};
-  const state = {origin:SAFE_ORIGIN,token:null,expiresAt:0,key:null,items:[],receivedItems:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
+  const state = {origin:SAFE_ORIGIN,token:null,trustedDevice:null,expiresAt:0,key:null,items:[],receivedItems:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
   let popupScreen = 'login';
   let popupGeneration=0;
   const popupActive=ticket=>ticket===popupGeneration;
@@ -101,9 +101,9 @@
     return chrome.permissions.request({origins:[pattern]});
   }
   async function fetchApi(path,method='GET',data=null,auth=true){
-    if(auth&&(!state.token||Date.now()/1000>=state.expiresAt))throw Error('Session expirée : reconnectez-vous.');
+    if(auth&&(!state.token||Date.now()/1000>=state.expiresAt)){lock(false);throw Error('Reconnectez-vous pour continuer.');}
     const options={method,cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}};
-    if(auth)options.headers.Authorization='Bearer '+state.token;
+    if(auth){options.headers.Authorization='Bearer '+state.token;if(state.trustedDevice)options.headers['X-Datensis-Trusted-Device']=state.trustedDevice;}
     if(method!=='GET'){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data??{});}
     let response;
     try{response=await fetch(state.origin+'/api/extension'+path,options);}
@@ -205,6 +205,9 @@
     lastActivityAt=Date.now();
     armInactivityWatchdog();
   }
+  let otpChallenge=null, otpIdentity=null;
+  function clearLoginOtp(){otpChallenge=null;otpIdentity=null;$('login-otp').value='';$('login-otp-wrap').hidden=true;$('login-otp').required=false;}
+  $('login-otp-resend').onclick=()=>{clearLoginOtp();$('login-password').focus();message('Ressaisissez votre mot de passe puis connectez-vous pour recevoir un nouveau code.');};
   async function login(e){
     e.preventDefault();message();
     const password=$('login-password').value, email=$('login-email').value.trim();
@@ -214,13 +217,33 @@
     message('Connexion à '+state.origin+'…');
     try{
       if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
-      const result=await fetchApi('/session','POST',{email,password},false);
+      const identity=state.origin+'|'+email.toLowerCase();
+      if(otpIdentity!==identity)clearLoginOtp();
+      const storageKey='safeTrustedDevice:'+identity;
+      if(!chrome.storage.local.setAccessLevel)throw Error('Mettez Edge ou Chrome à jour pour sécuriser la confiance de cet appareil.');
+      await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
+      const saved=await chrome.storage.local.get(storageKey);
+      if(!popupActive(ticket))return;
+      const payload={email,password,trustedDevice:saved[storageKey]||null};
+      if(otpChallenge){payload.challenge=otpChallenge;payload.otp=$('login-otp').value.trim();}
+      const result=await fetchApi('/session','POST',payload,false);
+      if(result.otpRequired){
+        if(!popupActive(ticket))return;
+        otpChallenge=result.challenge;otpIdentity=identity;
+        $('login-otp-wrap').hidden=false;$('login-otp').required=true;
+        message('Code envoyé par e-mail. Ressaisissez votre mot de passe et le code reçu.');
+        $('login-password').focus();return;
+      }
       if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
       if(typeof result.token!=='string'||result.token.length!==43||
          !Number.isFinite(result.expiresAt)||!result.state||typeof result.state!=='object'){
         throw Error('Réponse de connexion incomplète. Vérifiez la version du serveur Datensis Safe.');
       }
-      state.token=result.token;state.expiresAt=result.expiresAt;
+      state.token=result.token;state.expiresAt=result.expiresAt;state.trustedDevice=typeof result.trustedDevice==='string'?result.trustedDevice:null;
+      if(typeof result.trustedDevice==='string')await chrome.storage.local.set({[storageKey]:result.trustedDevice});
+      else await chrome.storage.local.remove(storageKey);
+      clearLoginOtp();
+      if(!popupActive(ticket))return;
       message('Déverrouillage du coffre…');
       try{await loadEncryptedState(result.state,password,ticket);}catch(err){await revoke();throw err;}
       $('login-password').value='';
@@ -235,7 +258,7 @@
   }
   async function revoke(){
     if(!state.token)return;
-    // Le jeton reste en memoire seulement, et expire de toute facon sous 10 minutes.
+    // Le jeton reste en memoire seulement, et expire apres 15 minutes sans renouvellement.
     try{await fetchApi('/logout','POST');}catch{}
     state.token=null;
   }
@@ -244,8 +267,8 @@
     popupGeneration++;
     const token=state.token,origin=state.origin;
     lastVaultSyncAt=0;
-    state.token=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
-    $('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
+    state.token=null;state.trustedDevice=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
+    clearLoginOtp();$('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
     $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistré…',''));
     updateSendMode();
@@ -325,19 +348,19 @@
     }catch(err){message(err.message||'Ouvrez ou actualisez la page du site.',true);}
   }
   // Rafraichissement des fiches modifiees depuis le site web, en memoire seulement.
-  // Une session API expiree ne change pas le reglage de verrouillage choisi :
-  // le panneau garde ses fiches deja dechiffrees jusqu'a sa fermeture.
+  // La session est renouvelee par les synchronisations tant que le panneau reste ouvert.
   let lastVaultSyncAt=0;
   let vaultRevision=0;
   async function refreshVaultCache(){
     if(!state.key)return;
-    if(!state.token || Date.now()/1000>=state.expiresAt){clearReceivedShares();if(state.tab==='vault')renderList();return;}
+    if(!state.token || Date.now()/1000>=state.expiresAt){lock(false);message('Reconnectez-vous pour continuer.');return;}
     if(Date.now()-lastVaultSyncAt<8000)return;
     const ticket=popupGeneration, key=state.key, revision=vaultRevision;
     lastVaultSyncAt=Date.now();
     try{
       const result=await fetchApi('/state');
       if(!popupActive(ticket) || state.key!==key || !Array.isArray(result.entries))return;
+      if(Number.isFinite(result.expiresAt))state.expiresAt=result.expiresAt;
       const items=await Promise.all(result.entries.map(async item=>({
         id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)
       })));
@@ -932,7 +955,7 @@
   document.addEventListener('visibilitychange',syncVisibleVault);
   setInterval(syncVisibleVault,10000);
   // Controle supplementaire : tout evenement tardif est valide contre l'heure reelle.
-  setInterval(()=>{checkInactivity();updateIdleCountdown();},1000);
+  setInterval(()=>{if(state.key&&Date.now()/1000>=state.expiresAt){lock(false);message('Reconnectez-vous pour continuer.');return;}checkInactivity();updateIdleCountdown();},1000);
   updateSendMode();
   $('generated').value=createPassword();
   init().catch(err=>message(err.message,true));

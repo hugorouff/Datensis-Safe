@@ -42,7 +42,7 @@
     loadScript('/assets/account-sharing.js?v=20261029-sharefix1',()=>
       loadScript('/assets/actions-tools.js?v=20261029-sharefix1',()=>
         loadScript('/assets/vault-session-guard.js?v=20261029-sharefix1',()=>
-          loadScript('/assets/vault.js?v=20261130-invitations',()=>
+          loadScript('/assets/vault.js?v=20261130-brevo2fa',()=>
             loadScript('/assets/recipient-search.js?v=20261130-invitations')))));
 
   }
@@ -50,6 +50,7 @@
     const button=document.getElementById('login-otp-resend');button.disabled=true;error.hidden=true;
     try{
       const response=await fetch('/2fa/send',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:'{}'});
+      if(response.status===401||response.redirected){location.replace('/login');throw Error('Reconnectez-vous pour continuer.');}
       const data=await globalThis.DatensisReadJson(response);if(!response.ok)throw Error(data.error||'Envoi impossible.');
       document.getElementById('login-mail-status').textContent=data.message||'Code envoyé.';
     }catch(e){error.textContent=e.message;error.hidden=false;}finally{button.disabled=false;}
@@ -61,11 +62,12 @@
     const r=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
     if(!r.ok)throw Error('Impossible de vérifier la session actuelle. Rechargez la page.');
     const status=await globalThis.DatensisReadJson(r);
-    if(!status.authenticated)return;
+    if(status.authenticated){
     if(!status.logoutCsrf)throw Error('Impossible de fermer l’ancienne session.');
     const result=await fetch('/logout',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'follow',
       body:new URLSearchParams({'_csrf_token':status.logoutCsrf})});
     if(!result.ok||new URL(result.url).pathname!=='/login')throw Error('Ancienne session non fermée. Utilisez « Se déconnecter ».');
+    }
     const refreshed=await fetch('/login',{credentials:'same-origin',cache:'no-store'});
     if(!refreshed.ok||new URL(refreshed.url).pathname!=='/login')throw Error('Impossible de réinitialiser la connexion.');
     const page=new DOMParser().parseFromString(await refreshed.text(),'text/html');
@@ -78,7 +80,7 @@
   async function onLoggedIn(response,ticket) {
     if(!isVisible(ticket))throw Error('Page masquée : reconnectez-vous pour ouvrir le coffre.');
     const path=new URL(response.url).pathname;
-    if(path==='/login')throw Error('Identifiants incorrects ou trop de tentatives.');
+    if(path==='/login'){const page=new DOMParser().parseFromString(await response.text(),'text/html');throw Error(page.getElementById('login-server-error')?.textContent?.trim()||'Identifiants incorrects ou trop de tentatives.');}
     if(!response.ok)throw Error('Connexion impossible (HTTP '+response.status+').');
     // Les administrateurs passent directement sur leur espace de gestion :
     // leur mot de passe ne doit jamais etre transmis au code de decryption du coffre.
@@ -136,6 +138,7 @@
     e.preventDefault();error.hidden=true;
     try{
       const response=await fetch('/2fa/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:JSON.stringify({code:document.getElementById('login-otp').value.trim()}),cache:'no-store'});
+      if(response.status===401||response.redirected){location.replace('/login');throw Error('Reconnectez-vous pour continuer.');}
       const data=await globalThis.DatensisReadJson(response);if(!response.ok)throw Error(data.error||'Code invalide.');
       // Une fois la 2FA validee, le serveur choisit la destination selon le role.
       const destination=await fetch('/',{credentials:'same-origin',cache:'no-store'});

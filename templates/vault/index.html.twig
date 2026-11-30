@@ -192,11 +192,11 @@
                     <div class="tool-card settings-card"><h2>Votre compte</h2><p><strong>Adresse :</strong> {{ app.user.userIdentifier }}</p><p><strong>Protection :</strong> chiffrement AES-256-GCM, dérivation Argon2id.</p><p><strong>Verrouillage :</strong> fermeture de l’onglet, sortie de la page ou verrouillage manuel. Le délai d’inactivité est désactivé par défaut (« Jamais »). Les rubriques internes ne verrouillent pas le coffre.</p><label for="pref-lock-minutes">Délai d’inactivité<select id="pref-lock-minutes"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="0" selected>Jamais (par défaut)</option></select></label><p class="muted">« Jamais » désactive uniquement le verrouillage pour inactivité. Le coffre reste verrouillé lorsque vous quittez l’onglet, fermez la page ou cliquez sur Verrouiller. Ce réglage est moins sûr sur un ordinateur partagé.</p><p><strong>Raccourcis :</strong> <kbd>/</kbd> rechercher · <kbd>N</kbd> nouvelle fiche · <kbd>Alt+1</kbd> mon coffre · <kbd>Échap</kbd> fermer.</p><button id="settings-lock" class="btn outline" type="button">Verrouiller maintenant</button><p class="muted">Barre d’outils : installez l’extension Chrome / Edge depuis le dossier <code>chrome-extension</code> pour ouvrir le générateur et les accès rapides sous l’icône du navigateur.</p></div>
                     <div class="tool-card settings-card"><h2>Double authentification</h2>
                         {% if vault_2fa_enabled %}
-                            <p>Vérification par e-mail via Brevo activée : un code à 6 chiffres est demandé à la connexion.</p>
+                            <p>Vérification par e-mail via Brevo activée : un code à 6 chiffres est demandé sur un nouvel appareil puis tous les 14 jours. Le mot de passe reste requis au déverrouillage.</p>
                             <p id="twofa-status">Activée · Code par e-mail</p>
                         {% else %}
                             <p>La double authentification par e-mail est temporairement désactivée pour cette installation.</p>
-                            <p id="twofa-status">Désactivée · Activation ultérieure dans config/services.yaml</p>
+                            <p id="twofa-status">Désactivée · Activation via VAULT_2FA_ENABLED</p>
                             <p class="muted">Le coffre reste protégé par le mot de passe principal et son chiffrement dans le navigateur.</p>
                         {% endif %}
                     </div>
@@ -299,4 +299,4 @@
     </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261130-invitations"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261130-brevo2fa"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}

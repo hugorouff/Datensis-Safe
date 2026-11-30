@@ -56,7 +56,7 @@ final class AccountPolicySubscriber
             $this->tokens->setToken(null);
             if ($request->hasPreviousSession()) $request->getSession()->invalidate();
             $event->setResponse(str_starts_with($path, '/api/')
-                ? new JsonResponse(['error'=>'Session expirée ou compte désactivé.'],403,['Cache-Control'=>'no-store'])
+                ? new JsonResponse(['error'=>'Connexion requise ou compte désactivé.'],401,['Cache-Control'=>'no-store'])
                 : new RedirectResponse('/login',302,['Cache-Control'=>'no-store']));
             return;
         }
