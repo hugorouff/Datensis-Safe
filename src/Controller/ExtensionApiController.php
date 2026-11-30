@@ -83,6 +83,20 @@ final class ExtensionApiController extends AbstractController
         ], $em->getRepository(VaultEntry::class)->findBy(['owner' => $user], ['updatedAt' => 'DESC'], 3000));
     }
 
+    private function receivedShares(EntityManagerInterface $em, User $user): array
+    {
+        if (!$user->getSharingPrivateKey()) return [];
+        $rows = $em->getConnection()->fetchAllAssociative(
+            'SELECT s.id, s.encrypted_bundle, s.updated_at, u.email AS owner_email FROM vault_share s JOIN vault_user u ON u.id=s.owner_id WHERE s.recipient_id=:uid AND s.accepted_at IS NOT NULL AND s.revoked_at IS NULL AND s.declined_at IS NULL ORDER BY s.created_at DESC LIMIT 500',
+            ['uid' => $user->getId()]
+        );
+        return array_map(static fn (array $row): array => [
+            'id' => $row['id'], 'ownerEmail' => $row['owner_email'],
+            'updatedAt' => $row['updated_at'],
+            'encryptedBundle' => json_decode((string) $row['encrypted_bundle'], true),
+        ], $rows);
+    }
+
     private function stateData(EntityManagerInterface $em, User $user): array
     {
         return [
@@ -91,6 +105,8 @@ final class ExtensionApiController extends AbstractController
             'check' => $user->getVaultCheck() ? json_decode($user->getVaultCheck(), true) : null,
             'kdfVersion' => $user->getVaultKdfVersion(),
             'entries' => $this->entries($em, $user),
+            'sharingPrivateKey' => $user->getSharingPrivateKey() ? json_decode($user->getSharingPrivateKey(), true) : null,
+            'receivedShares' => $this->receivedShares($em, $user),
         ];
     }
 

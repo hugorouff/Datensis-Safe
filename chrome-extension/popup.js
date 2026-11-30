@@ -11,7 +11,7 @@
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
   const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
   const icons = {login:'◆',note:'▤',card:'▣',identity:'◎',ssh:'⌘'};
-  const state = {origin:SAFE_ORIGIN,token:null,expiresAt:0,key:null,items:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
+  const state = {origin:SAFE_ORIGIN,token:null,expiresAt:0,key:null,items:[],receivedItems:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
   let popupScreen = 'login';
   let popupGeneration=0;
   const popupActive=ticket=>ticket===popupGeneration;
@@ -150,6 +150,34 @@
     const value=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(payload.iv)},key,unb64(payload.data));
     return JSON.parse(dec.decode(value));
   }
+  async function decodeReceivedShares(data,key,items){
+    if(!data.sharingPrivateKey||!Array.isArray(data.receivedShares)||!data.receivedShares.length)return [];
+    const received=[];
+    try{
+      const privateKey=await globalThis.DatensisAccountSharing.privateKey(data.sharingPrivateKey,key,decrypt);
+      for(const row of data.receivedShares){
+        if(!row.encryptedBundle)continue;
+        try{
+          const bundle=await globalThis.DatensisAccountSharing.open(row.encryptedBundle,privateKey);
+          if(!Array.isArray(bundle.entries))continue;
+          const mapping=items.find(x=>x.value.type==='shareTarget'&&x.value.shareId===row.id&&!x.value.deletedAt)?.value;
+          for(const [i,entry] of bundle.entries.slice(0,100).entries()){
+            if(!entry||typeof entry.name!=='string'||typeof entry.password!=='string')continue;
+            const folder=String(mapping?.subfolderMappings?.[String(entry.relativeFolder||'')]||mapping?.targetFolder||'');
+            received.push({id:'shared:'+row.id+':'+i,shared:true,source:row.ownerEmail,updatedAt:row.updatedAt,
+              value:{type:'login',name:entry.name,username:String(entry.username||''),password:entry.password,url:String(entry.url||''),folder}});
+          }
+        }catch{ /* Un partage illisible ne bloque pas le coffre personnel. */ }
+      }
+    }catch{ /* Une cle de partage illisible ne bloque pas le coffre personnel. */ }
+    return received;
+  }
+  function clearReceivedShares(){
+    state.receivedItems=[];
+    if(String(state.selected||'').startsWith('shared:')){
+      state.selected=null;$('detail-fields').replaceChildren();$('detail-name').textContent='';$('detail-type').textContent='';showArea('list');
+    }
+  }
   async function loadEncryptedState(vault,password,ticket){
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
     let data=vault;
@@ -171,7 +199,9 @@
     }
     const items=await Promise.all(data.entries.map(async item=>({id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)})));
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
-    state.key=key;state.items=items;state.selected=null;state.editing=null;
+    const received=await decodeReceivedShares(data,key,items);
+    if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
+    state.key=key;state.items=items;state.receivedItems=received;state.selected=null;state.editing=null;
     lastActivityAt=Date.now();
     armInactivityWatchdog();
   }
@@ -214,7 +244,7 @@
     popupGeneration++;
     const token=state.token,origin=state.origin;
     lastVaultSyncAt=0;
-    state.token=null;state.expiresAt=0;state.key=null;state.items=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
+    state.token=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
     $('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
     $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistré…',''));
@@ -300,7 +330,9 @@
   let lastVaultSyncAt=0;
   let vaultRevision=0;
   async function refreshVaultCache(){
-    if(!state.key || !state.token || Date.now()/1000>=state.expiresAt || Date.now()-lastVaultSyncAt<8000)return;
+    if(!state.key)return;
+    if(!state.token || Date.now()/1000>=state.expiresAt){clearReceivedShares();if(state.tab==='vault')renderList();return;}
+    if(Date.now()-lastVaultSyncAt<8000)return;
     const ticket=popupGeneration, key=state.key, revision=vaultRevision;
     lastVaultSyncAt=Date.now();
     try{
@@ -310,9 +342,11 @@
         id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)
       })));
       if(!popupActive(ticket) || state.key!==key || revision!==vaultRevision)return;
-      state.items=items;
+      const received=await decodeReceivedShares(result,key,items);
+      if(!popupActive(ticket)||state.key!==key||revision!==vaultRevision)return;
+      clearReceivedShares();state.items=items;state.receivedItems=received;
       if(state.tab==='vault')renderList();
-    }catch(err){console.warn('Synchronisation des fiches indisponible :',err.message);}
+    }catch(err){if(popupActive(ticket)&&state.key===key){clearReceivedShares();if(state.tab==='vault')renderList();}console.warn('Synchronisation des fiches indisponible :',err.message);}
   }
   // Remplissage automatique sous controle du panneau, jamais du service worker.
   // Pas de stockage de cle ou mot de passe, et aucun envoi sans correspondance exacte.
@@ -403,9 +437,9 @@
   }
   function visibleItems(){
     const filter=$('filter').value,query=$('search').value.trim().toLocaleLowerCase('fr');
-    return state.items.filter(item=>{
+    return [...state.items,...state.receivedItems].filter(item=>{
       const v=item.value,deleted=!!v.deletedAt;
-      if(v.type==='folder')return false;
+      if(['folder','shareTarget'].includes(v.type))return false;
       if(filter==='trash'?!deleted:deleted)return false;
       if(filter==='favorite'&&!v.favorite)return false;
       if(filter!=='all'&&filter!=='favorite'&&filter!=='trash'&&v.type!==filter)return false;
@@ -425,10 +459,10 @@
       const mark=document.createElement('span');mark.className='entry-mark';mark.textContent=icons[v.type]||'◆';
       const copy=document.createElement('span');copy.className='entry-copy';
       const name=document.createElement('strong');name.textContent=(v.favorite?'★ ':'')+(v.name||'Sans nom');
-      const sub=document.createElement('small');sub.textContent=[v.username].filter(Boolean).join(' · ')||typeNames[v.type]||'Fiche';
+      const sub=document.createElement('small');sub.textContent=item.shared?['Accès reçu',item.source,v.username].filter(Boolean).join(' · '):([v.username].filter(Boolean).join(' · ')||typeNames[v.type]||'Fiche');
       const chevron=document.createElement('span');chevron.className='entry-chevron';chevron.textContent='›';
       copy.append(name,sub);b.append(mark,copy);
-      if(v.type==='login'&&matchHost(v)&&v.password){
+      if(!item.shared&&v.type==='login'&&matchHost(v)&&v.password){
         const fill=document.createElement('button');fill.type='button';fill.className='outline slim';fill.textContent='Remplir';
         fill.setAttribute('aria-label','Remplir '+(v.name||'identifiant')+' sur le site actif');
         fill.onclick=e=>{e.stopPropagation();fillOnSite(item);};
@@ -457,9 +491,10 @@
     content.append(actions);row.append(key,content);$('detail-fields').append(row);
   }
   function showItem(id){
-    const item=state.items.find(x=>x.id===id);if(!item)return;
+    const item=[...state.items,...state.receivedItems].find(x=>x.id===id);if(!item)return;
+    if(item.shared&&Date.now()/1000>=state.expiresAt){clearReceivedShares();renderList();return;}
     state.selected=id;state.showSecret=false;detailsFromTrash=!!item.value.deletedAt;
-    $('detail-name').textContent=item.value.name||'Sans nom';$('detail-type').textContent=typeNames[item.value.type]||item.value.type;
+    $('detail-name').textContent=item.value.name||'Sans nom';$('detail-type').textContent=item.shared?'Accès reçu':(typeNames[item.value.type]||item.value.type);
     $('detail-fields').replaceChildren();
     const v=item.value;
     if(v.type==='login'){
@@ -480,12 +515,14 @@
       makeDetailField('Clé publique',v.publicKey,false,true);
       makeDetailField('Clé privée',v.privateKey,true,true);
     }
-    $('fill-site').hidden=!!v.deletedAt||v.type!=='login'||!matchHost(v)||!v.password;
+    if(item.shared)makeDetailField('Partagé par',item.source,false,false);
+    $('fill-site').hidden=!!item.shared||!!v.deletedAt||v.type!=='login'||!matchHost(v)||!v.password;
     $('favorite').textContent=v.favorite?'★ Retirer le favori':'☆ Favori';
     $('trash').textContent=v.deletedAt?'Restaurer':'Corbeille';
-    $('edit').hidden=!!v.deletedAt;
-    $('share-entry').hidden=!!v.deletedAt||v.type!=='login'||typeof v.password!=='string'||!v.password;
-    $('favorite').hidden=!!v.deletedAt;
+    $('edit').hidden=!!item.shared||!!v.deletedAt;
+    $('trash').hidden=!!item.shared;
+    $('share-entry').hidden=!!item.shared||!!v.deletedAt||v.type!=='login'||typeof v.password!=='string'||!v.password;
+    $('favorite').hidden=!!item.shared||!!v.deletedAt;
     showArea('detail');
   }
   function knownFolders(){
