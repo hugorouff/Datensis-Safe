@@ -43,7 +43,7 @@ security:
         # Les routes de l extension n utilisent pas les cookies Symfony : jeton opaque temporaire obligatoire.
         - { path: ^/api/extension/, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin/, roles: ROLE_ADMIN }
-        - { path: ^/admin$, roles: ROLE_ADMIN }
+        - { path: ^/admin(?:/|$), roles: ROLE_ADMIN }
         - { path: ^/auth/session$, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }
         - { path: ^/register$, roles: PUBLIC_ACCESS }
