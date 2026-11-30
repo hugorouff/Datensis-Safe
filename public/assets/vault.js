@@ -9,8 +9,6 @@
   const actionTools = window.ML2CActionTools;
   if (!actionTools) throw new Error('Module ML2C Action Tools manquant');
   const otpCsrf = document.querySelector('meta[name="twofa-csrf"]').content;
-  const recoveryCrypto=window.DatensisVaultRecovery;
-  let pendingRecovery=null, recoveryMode=false, recoveryDraftGeneration=0;
   let bootPassword = window.__vaultBootstrapPassword || null;
   delete window.__vaultBootstrapPassword;
   // Verification par e-mail conservee, mais ignoree quand le serveur la desactive.
@@ -38,7 +36,7 @@
   const fmt = value => new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
   function toast(message) {const el=$('toast');el.textContent=message;el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,3800);}
   async function copyText(str) {try {await navigator.clipboard.writeText(str);toast('Copié dans le presse-papiers.');}catch {toast('Copie refusée : autorisez le presse-papiers ou utilisez HTTPS.');}}
-  async function api(path,method='GET',body=null,ticket=null) {
+  async function api(path,method='GET',body=null) {
     const opts={method,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
     if(method!=='GET'){
       // Un onglet Edge peut conserver une ancienne page pendant qu'un autre
@@ -58,20 +56,19 @@
       opts.headers['X-CSRF-Token']=session.csrfToken;
       opts.body=JSON.stringify(body??{});
     }
-    if(ticket!==null)assertActive(ticket);
     const r=await fetch(path,opts);let data;
     data=await globalThis.DatensisReadJson(r);
     if(!r.ok)throw Error(data.error||'Erreur serveur.');return data;
   }
-  async function vaultKey(passphrase,salt,kdfVersion=2,extractable=false) {
+  async function vaultKey(passphrase,salt,kdfVersion=2) {
     if(kdfVersion===1){
       const base=await crypto.subtle.importKey('raw',encoder.encode(passphrase),{name:'PBKDF2'},false,['deriveKey']);
-      return crypto.subtle.deriveKey({name:'PBKDF2',salt:fromB64(salt),iterations:ITERATIONS,hash:'SHA-256'},base,{name:'AES-GCM',length:256},extractable,['encrypt','decrypt']);
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt:fromB64(salt),iterations:ITERATIONS,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
     }
     if(kdfVersion!==2)throw Error('Version de dérivation du coffre inconnue : '+String(kdfVersion)+'.');
     await ensureArgon2();
     const raw=await window.hashwasm.argon2id({password:encoder.encode(passphrase),salt:fromB64(salt),parallelism:1,iterations:3,memorySize:65536,hashLength:32,outputType:'binary'});
-    try{return await crypto.subtle.importKey('raw',raw,{name:'AES-GCM',length:256},extractable,['encrypt','decrypt']);}finally{raw.fill(0);}
+    return crypto.subtle.importKey('raw',raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   }
   async function ensureArgon2(){
     if(typeof window.hashwasm?.argon2id==='function')return;
@@ -95,112 +92,8 @@
   async function encrypt(value,key) {const iv=rand(12);const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(JSON.stringify(value)));return {v:1,iv:b64(iv),data:b64(new Uint8Array(cipher))};}
   async function decrypt(payload,key) {if(payload?.v!==1)throw Error('Format inconnu.');const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(payload.iv)},key,fromB64(payload.data));return JSON.parse(decoder.decode(bytes));}
   function lockError(message=''){$('lock-error').hidden=!message;$('lock-error').textContent=message;}
-  async function getVaultState(ticket=guard.ticket(),forConversion=false){
-    const latest=await api('/api/vault/state'+(forConversion?'?conversion=1':''));
-    assertActive(ticket);
-    if(!latest.accountId||latest.accountId!==$('app-shell').dataset.accountId)throw Error('La session ne correspond plus à ce coffre. Reconnectez-vous.');
-    return latest;
-  }
-  function recoveryContext(salt=state.initial.salt,kdfVersion=state.initial.kdfVersion||1){
-    return {accountId:$('app-shell').dataset.accountId,salt,kdfVersion};
-  }
-  function clearPendingRecovery(){
-    pendingRecovery=null;recoveryDraftGeneration++;
-    $('recovery-test-code').value='';
-    $('recovery-current-password').value='';$('recovery-code').value='';$('recovery-confirmation').value='';
-    $('recovery-stage').hidden=true;$('recovery-activate').disabled=true;
-  }
-  function recoveryStatus(){
-    const configured=!!state.initial?.recoveryEnvelope;
-    $('recovery-status').textContent=configured?'Récupération activée. Conservez votre clé personnelle hors du coffre.':'Récupération non activée. Générez une clé avant d’oublier votre mot de passe.';
-    $('recovery-reminder').hidden=configured;
-    $('recovery-test-form').hidden=!configured;
-    $('recovery-generate').textContent=configured?'Renouveler la clé':'Générer une clé de récupération';
-    $('unlock-recovery-toggle').hidden=!configured;
-  }
-  function setRecoveryMode(enabled){
-    recoveryMode=enabled;
-    $('vault-passphrase').value='';$('vault-confirm').value='';
-    $('unlock-secret-label').textContent=enabled?'Clé de récupération personnelle':(bootPassword?'Ancien mot de passe du coffre':'Mot de passe principal');
-    $('vault-passphrase').placeholder=enabled?'DSRC1-…':'Saisissez le mot de passe du coffre';
-    $('vault-passphrase').minLength=enabled?49:12;
-    $('vault-passphrase').autocomplete=enabled?'off':'current-password';
-    $('unlock-recovery-toggle').textContent=enabled?'Utiliser plutôt mon mot de passe':'Utiliser ma clé de récupération';
-    $('lock-title').textContent=enabled?'Récupérer votre coffre':(bootPassword?'Récupération du coffre':'Déverrouiller votre coffre');
-    $('lock-description').textContent=enabled?(bootPassword?'Saisissez la clé enregistrée hors du coffre. Les données seront rechiffrées avec votre nouveau mot de passe de connexion.':'Pour récupérer avec une clé, déconnectez-vous puis reconnectez-vous en gardant votre clé à portée.'):(bootPassword?(state.initial?.recoveryEnvelope?'Votre mot de passe de connexion ne déverrouille plus ce coffre. Saisissez votre ancien mot de passe ou utilisez votre clé de récupération.':'Votre mot de passe de connexion ne déverrouille plus ce coffre. Aucune clé de récupération n’a été activée pour ce coffre : votre ancien mot de passe est nécessaire.'):'Saisissez le mot de passe du coffre.');
-    $('unlock-button').textContent=enabled?'Récupérer et ouvrir':(bootPassword?'Récupérer et ouvrir':'Déverrouiller');
-    $('confirm-wrap').hidden=true;$('vault-confirm').required=false;
-    lockError();
-  }
-  $('unlock-recovery-toggle').onclick=()=>setRecoveryMode(!recoveryMode);
-  $('recovery-reminder-button').onclick=()=>navigate('settings');
-  $('recovery-generate-form').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const ticket=guard.ticket();
-    if(!state.key)return;
-    if(!recoveryCrypto)return toast('Module de récupération manquant. Rechargez la page.');
-    const password=$('recovery-current-password').value;
-    clearPendingRecovery();
-    const draft=recoveryDraftGeneration;
-    $('recovery-generate').disabled=true;
-    try{
-      const latest=await getVaultState(ticket);
-      if(await decrypt(latest.check,state.key)!=='vault-ready-v1')throw Error('Le coffre a changé. Reconnectez-vous.');
-      const exportable=await vaultKey(password,latest.salt,latest.kdfVersion||1,true);
-      if(await decrypt(latest.check,exportable)!=='vault-ready-v1')throw Error('Mot de passe du coffre incorrect.');
-      assertActive(ticket);
-      const code=recoveryCrypto.generate();
-      const context=recoveryContext(latest.salt,latest.kdfVersion||1);
-      const envelope=await recoveryCrypto.wrap(code,exportable,context);
-      const verified=await recoveryCrypto.unwrap(code,envelope,context);
-      if(await decrypt(latest.check,verified)!=='vault-ready-v1')throw Error('Impossible de vérifier la clé de récupération.');
-      assertActive(ticket);
-      if(draft!==recoveryDraftGeneration||state.view!=='settings')return;
-      pendingRecovery={code,envelope,revision:latest.revision,ticket};
-      $('recovery-code').value=code;$('recovery-stage').hidden=false;
-      $('recovery-confirmation').focus();
-    }catch(error){if(guard.active(ticket))toast(error.name==='OperationError'?'Mot de passe du coffre incorrect ou données incohérentes.':error.message);}
-    finally{$('recovery-generate').disabled=false;}
-  });
-  $('recovery-download').onclick=()=>{
-    const pending=pendingRecovery;
-    if(!pending||!state.key||!guard.active(pending.ticket))return;
-    const blob=new Blob([pending.code+'\n'],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob);
-    const a=document.createElement('a');a.href=url;a.download='datensis-safe-cle-recuperation.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
-  $('recovery-confirmation').oninput=()=>{$('recovery-activate').disabled=!pendingRecovery||$('recovery-confirmation').value.trim()!==pendingRecovery.code;};
-  $('recovery-cancel').onclick=clearPendingRecovery;
-  $('recovery-activate').onclick=async()=>{
-    const pending=pendingRecovery;
-    if(!pending||!state.key||!guard.active(pending.ticket)||$('recovery-confirmation').value.trim()!==pending.code)return;
-    $('recovery-activate').disabled=true;
-    try{
-      const result=await api('/api/vault/recovery','POST',{revision:pending.revision,envelope:pending.envelope},pending.ticket);
-      assertActive(pending.ticket);
-      state.initial.recoveryEnvelope=pending.envelope;state.initial.revision=result.revision;
-      clearPendingRecovery();recoveryStatus();toast('Clé de récupération activée. Les anciennes clés de récupération ne sont plus valides.');
-    }catch(error){if(guard.active(pending.ticket)){clearPendingRecovery();toast(error.message);}}
-  };
-  $('recovery-test-form').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const ticket=guard.ticket();
-    if(!state.key||!recoveryCrypto)return;
-    const code=$('recovery-test-code').value;
-    $('recovery-test-code').value='';$('recovery-test-button').disabled=true;
-    try{
-      const latest=await getVaultState(ticket);
-      const key=await recoveryCrypto.unwrap(code,latest.recoveryEnvelope,recoveryContext(latest.salt,latest.kdfVersion||1));
-      if(await decrypt(latest.check,key)!=='vault-ready-v1')throw Error('Clé de récupération invalide.');
-      if(latest.sharingPrivateKey)await decrypt(latest.sharingPrivateKey,key);
-      assertActive(ticket);
-      toast('Clé de récupération vérifiée. Aucune donnée modifiée.');
-    }catch(error){if(guard.active(ticket))toast('La clé de récupération ne correspond pas à ce coffre ou les données sont incohérentes.');}
-    finally{$('recovery-test-button').disabled=false;}
-  });
   async function loadVault(){
-    state.initial=await getVaultState();
-    recoveryMode=false;recoveryStatus();
-    $('unlock-secret-label').textContent='Mot de passe principal';$('vault-passphrase').minLength=12;$('vault-passphrase').autocomplete='current-password';$('vault-passphrase').placeholder='Saisissez votre mot de passe principal';$('unlock-recovery-toggle').textContent='Utiliser ma clé de récupération';
+    state.initial=await api('/api/vault/state');
     const setup=!state.initial.initialized;
     $('lock-eyebrow').textContent=setup?'PREMIÈRE UTILISATION':'COFFRE VERROUILLÉ';
     $('lock-title').textContent=setup?'Initialiser le coffre':'Déverrouiller votre coffre';
@@ -225,7 +118,8 @@
     assertActive(ticket);
     if(pass.length<12)throw Error('Mot de passe principal de 12 caractères minimum.');
     // Les entrées peuvent avoir changé depuis l'ouverture de la page.
-    const latest=await getVaultState(ticket);
+    const latest=await api('/api/vault/state');
+    assertActive(ticket);
     state.initial=latest;
     const init=!latest.initialized;
     const kdfVersion=init?2:(state.initial.kdfVersion||1);
@@ -251,7 +145,7 @@
     assertActive(ticket);
     const items=await Promise.all(state.initial.entries.map(async x=>({id:x.id,updatedAt:x.updatedAt,value:await decrypt(x.payload,key)})));
     assertActive(ticket);
-    state.key=key;state.items=items;state.lastActive=Date.now();recoveryMode=false;recoveryStatus();
+    state.key=key;state.items=items;state.lastActive=Date.now();
     $('vault-passphrase').value='';$('vault-confirm').value='';$('lock-surface').hidden=true;$('app-unlocked').hidden=false;
     try{await loadSends();}catch(err){if(guard.active(ticket))toast('Coffre ouvert, mais chargement des Send impossible : '+err.message);}
     assertActive(ticket);
@@ -260,84 +154,52 @@
     catch { /* L'interface affiche le detail et propose de reessayer. */ }
     if(guard.active(ticket)) await loadCredentialRequests(true,ticket).catch(()=>{});
   }
-  async function rekeyVault(oldKey,newPass,rotateSalt=true,recoveryCode=null){
+  async function rekeyVault(oldKey,newPass,rotateSalt=true){
     const ticket=guard.ticket();
     assertActive(ticket);
-    if(newPass.length<12)throw Error('Le nouveau mot de passe doit comporter 12 caractères minimum.');
-    const snapshot=await getVaultState(ticket,true);
-    if(await decrypt(snapshot.check,oldKey)!=='vault-ready-v1')throw Error('Le coffre a changé. Reconnectez-vous.');
-    if(recoveryCode!==null){
-      // Confirmer que le code n'a pas ete renouvele entre la lecture et la conversion.
-      const verifyKey=await recoveryCrypto.unwrap(recoveryCode,snapshot.recoveryEnvelope,recoveryContext(snapshot.salt,snapshot.kdfVersion||1));
-      if(await decrypt(snapshot.check,verifyKey)!=='vault-ready-v1')throw Error('Clé de récupération invalide.');
-    }else if(snapshot.recoveryEnvelope && !confirm('Cette conversion avec votre ancien mot de passe désactivera votre clé de récupération actuelle. Vous devrez en générer une nouvelle. Continuer ?')){
-      throw Error('Conversion annulée. Aucune donnée modifiée.');
-    }
-    const salt=rotateSalt?b64(rand(16)):snapshot.salt,newKey=await vaultKey(newPass,salt,2,recoveryCode!==null);
+    const salt=rotateSalt?b64(rand(16)):state.initial.salt,newKey=await vaultKey(newPass,salt);
     assertActive(ticket);
-    const convert=async(rows,field)=>Promise.all(rows.map(async x=>({id:x.id,previous:x[field],[field]:await encrypt(await decrypt(x[field],oldKey),newKey)})));
-    const entries=await convert(snapshot.entries,'payload');
+    const converted=await Promise.all(state.initial.entries.map(async x=>({id:x.id,payload:await encrypt(await decrypt(x.payload,oldKey),newKey)})));
     assertActive(ticket);
     const sendsData=await api('/api/sends');
     assertActive(ticket);
-    const sends=await convert(sendsData.sends,'ownerPayload');
-    const invitations=await convert(snapshot.invitations||[],'encryptedPrivateKey');
-    const outgoingShares=await convert(snapshot.outgoingShareMetadata||[],'ownerMetadata');
-    const sharingPrivateKey=snapshot.sharingPrivateKey?await encrypt(await decrypt(snapshot.sharingPrivateKey,oldKey),newKey):null;
+    const sends=await Promise.all(sendsData.sends.map(async x=>({id:x.id,ownerPayload:await encrypt(await decrypt(x.ownerPayload,oldKey),newKey)})));
+    assertActive(ticket);
+    const invitations=await Promise.all((state.initial.invitations||[]).map(async x=>({id:x.id,encryptedPrivateKey:await encrypt(await decrypt(x.encryptedPrivateKey,oldKey),newKey)})));
+    const identity=await api('/api/shares/identity');
+    const sharingPrivateKey=identity.encryptedPrivateKey?await encrypt(await decrypt(identity.encryptedPrivateKey,oldKey),newKey):null;
     const check=await encrypt('vault-ready-v1',newKey);
-    const recoveryEnvelope=recoveryCode!==null?await recoveryCrypto.wrap(recoveryCode,newKey,recoveryContext(salt,2)):null;
     assertActive(ticket);
-    await api('/api/vault/rekey','POST',{revision:snapshot.revision,salt,check,kdfVersion:2,entries,sends,invitations,outgoingShares,sharingPrivateKey,previousSharingPrivateKey:snapshot.sharingPrivateKey,recoveryEnvelope},ticket);
+    await api('/api/vault/rekey','POST',{salt,check,kdfVersion:2,entries:converted,sends,invitations,sharingPrivateKey});
     assertActive(ticket);
-    state.initial=await getVaultState(ticket);
+    state.initial=await api('/api/vault/state');
     assertActive(ticket);
-    // La cle extractible n'est jamais conservée comme cle de session.
-    return recoveryCode!==null?null:newKey;
+    return newKey;
   }
   async function convertOldVault(oldPass,newPass){
     const ticket=guard.ticket();
     assertActive(ticket);
-    state.initial=await getVaultState(ticket);
     const oldKey=await vaultKey(oldPass,state.initial.salt,state.initial.kdfVersion||1);
     assertActive(ticket);
     if(await decrypt(state.initial.check,oldKey)!=='vault-ready-v1')throw Error('Ancienne phrase secrète incorrecte.');
     await rekeyVault(oldKey,newPass);
-    toast('Coffre récupéré avec son nouveau mot de passe.');
-  }
-  async function recoverVault(code,newPass){
-    const ticket=guard.ticket();
-    if(!recoveryCrypto)throw Error('Module de récupération manquant. Rechargez la page.');
-    state.initial=await getVaultState(ticket);
-    const oldKey=await recoveryCrypto.unwrap(code,state.initial.recoveryEnvelope,recoveryContext());
-    if(await decrypt(state.initial.check,oldKey)!=='vault-ready-v1')throw Error('Clé de récupération incorrecte.');
-    assertActive(ticket);
-    await rekeyVault(oldKey,newPass,true,code);
+    toast('Ancien coffre converti : le mot de passe de connexion devient la clé.');
   }
   $('unlock-form').addEventListener('submit',async e=>{
     e.preventDefault();lockError();
-    const ticket=guard.ticket();
     const pass=$('vault-passphrase').value;
     if(!bootPassword && !state.initial.initialized && pass!==$('vault-confirm').value)return lockError('La confirmation ne correspond pas.');
-    $('unlock-button').disabled=true;$('unlock-recovery-toggle').disabled=true;
+    $('unlock-button').disabled=true;
     try{
       await verifyOtpUnlock();
-      assertActive(ticket);
-      if(recoveryMode){
-        if(!bootPassword)throw Error('Déconnectez-vous puis reconnectez-vous avec votre mot de passe actuel avant de saisir la clé.');
-        const newPass=bootPassword;
-        $('vault-passphrase').value='';
-        await recoverVault(pass,newPass);
-        bootPassword=null;
-        await unlockWith(newPass);
-        toast('Coffre récupéré. Vos partages sont conservés. Vous pouvez renouveler votre clé dans les réglages.');
-      }else if(bootPassword){
+      if(bootPassword){
         const newPass=bootPassword;
         await convertOldVault(pass,newPass);
         bootPassword=null;
         await unlockWith(newPass);
       }else await unlockWith(pass);
-    }catch(err){lockError(err.name==='OperationError'?'Mot de passe, clé de récupération ou données chiffrées incompatibles. Aucune conversion partielle n’est enregistrée.':err.message);}
-    finally{$('unlock-button').disabled=false;$('unlock-recovery-toggle').disabled=false;}
+    }catch(err){lockError(err.name==='OperationError'?'Mot de passe incorrect ou données endommagées.':err.message);}
+    finally{$('unlock-button').disabled=false;}
   });
   function serverLock(){
     if(!otpEnabled)return;
@@ -350,8 +212,6 @@
     // Toujours invalider : aussi lors du premier login et d'un dechiffrement en cours.
     guard.invalidate();
     bootPassword=null;
-    clearPendingRecovery();
-    if(state.initial?.initialized)setRecoveryMode(false);
     delete window.__vaultBootstrapPassword;
     for(const d of ['item-dialog','send-dialog','folder-dialog'])if($(d).open)$(d).close();
     document.dispatchEvent(new Event('datensis:vault-locked'));
@@ -377,7 +237,7 @@
   const paths={requests:'/requests',admin:'/admin',shares:'/shares',vault:'/vault',passwords:'/passwords',cockpit:'/cockpit',actions:'/actions',send:'/send',security:'/security-center',generator:'/generator',transfer:'/transfer',settings:'/settings'};
   function navigateFromUrl(){const path=location.pathname;const name=Object.keys(paths).find(x=>paths[x]===path)||'vault';state.view=name;if(name==='passwords')state.filter='login';else if(name==='vault'&&new URLSearchParams(location.search).has('filter'))state.filter=new URLSearchParams(location.search).get('filter');showView();}
   function navigate(view,filter) {if(filter)state.filter=filter;if(view==='passwords')state.filter='login';state.view=view;const href=paths[view]+(view==='vault'&&filter?'?filter='+encodeURIComponent(filter):'');history.pushState({},'',href);showView();closeNav();}
-  function showView(){if(state.view!=='settings')clearPendingRecovery();const selected=state.view==='passwords'?'vault':state.view;document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==selected);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));$('breadcrumb').textContent=({vault:'Mon coffre',passwords:'Mots de passe',shares:'Partages entre comptes',requests:'Demandes d’identifiants',send:'Send',cockpit:'Cockpit cabinet',actions:'Centre d’actions',security:'Centre de sécurité',generator:'Générateur',transfer:'Importer / Exporter',settings:'Paramètres',admin:'Administration'})[state.view]||'Mon coffre';render();if(state.view==='shares'){ensureAccountSharing().catch(()=>{});}if(state.view==='requests'){loadCredentialRequests().catch(e=>{if(state.key)$('request-status').textContent=e.message;});}if(state.view==='admin'&&$('admin-auth-box'))loadAdmin().catch(e=>toast(e.message));}
+  function showView(){const selected=state.view==='passwords'?'vault':state.view;document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==selected);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));$('breadcrumb').textContent=({vault:'Mon coffre',passwords:'Mots de passe',shares:'Partages entre comptes',requests:'Demandes d’identifiants',send:'Send',cockpit:'Cockpit cabinet',actions:'Centre d’actions',security:'Centre de sécurité',generator:'Générateur',transfer:'Importer / Exporter',settings:'Paramètres',admin:'Administration'})[state.view]||'Mon coffre';render();if(state.view==='shares'){ensureAccountSharing().catch(()=>{});}if(state.view==='requests'){loadCredentialRequests().catch(e=>{if(state.key)$('request-status').textContent=e.message;});}if(state.view==='admin'&&$('admin-auth-box'))loadAdmin().catch(e=>toast(e.message));}
   window.addEventListener('popstate',()=>{navigateFromUrl();});
   // Les liens /mini ouvrent le vrai coffre Symfony dans une petite fenetre.
   // Les secrets ne passent jamais dans le stockage de l'extension.
@@ -1512,7 +1372,11 @@
           if(state.initial?.initialized && (err.name==='OperationError'||err.message==='Mot de passe incorrect.')){
             // Une ancienne phrase secrete peut etre demandee une seule fois.
             bootPassword=loginPassword;
-            setRecoveryMode(false);recoveryStatus();
+            $('lock-title').textContent='Convertir votre ancien coffre';
+            $('lock-description').textContent='Entrez UNE fois votre ancienne phrase secrète pour chiffrer les éléments avec votre mot de passe principal de connexion.';
+            $('confirm-wrap').hidden=true;
+            $('vault-confirm').required=false;
+            $('unlock-button').textContent='Convertir et ouvrir';
           }else{lockError(err.message);}
         }
       }

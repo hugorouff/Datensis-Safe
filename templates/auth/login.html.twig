@@ -29,7 +29,6 @@
                 <form id="login-otp-form" class="form-stack" autocomplete="off"><label>Code 2FA<input id="login-otp" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}" required></label><button type="submit" class="btn btn-primary btn-full">Valider la connexion</button></form><button type="button" class="btn btn-full" id="login-otp-resend">Renvoyer un code</button>
             </div>
             {% endif %}
-            <p class="auth-bottom"><a href="{{ path('app_password_forgot') }}">Mot de passe oublié ?</a></p>
             <p id="login-js-error" class="inline-error" role="alert" hidden></p>
             {% if allow_registration %}<p class="auth-bottom">Pas encore de compte ? <a href="{{ path('app_register') }}">Créer un compte</a></p>{% endif %}
             <details class="auth-hint">
@@ -42,10 +41,10 @@
                     <li>Ouvrez le menu des extensions du navigateur, puis sélectionnez <strong>Datensis Safe | Mini-coffre</strong>.</li>
                 </ol>
             </details>
-            <p class="auth-hint">Pour les utilisateurs du coffre, le même mot de passe déverrouille les données chiffrées. Lors de la première connexion avec un coffre ancien, son ancienne phrase secrète ou une clé de récupération activée au préalable sera nécessaire.</p>
+            <p class="auth-hint">Pour les utilisateurs du coffre, le même mot de passe déverrouille les données chiffrées. Lors de la première connexion avec un coffre ancien, son ancienne phrase secrète sera nécessaire une seule fois.</p>
         </div>
     </section>
 </div>
 {% endblock %}
 
-{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261130-recovery"></script>{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261130-invitations"></script>{% endblock %}

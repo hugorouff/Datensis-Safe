@@ -37,13 +37,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: 'integer', options: ['default' => 1])]
     private int $vaultKdfVersion = 1;
 
-    // Enveloppe AES-GCM de la cle du coffre, protegee par une cle personnelle aleatoire.
-    #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $vaultRecoveryEnvelope = null;
-
-    public function getVaultRecoveryEnvelope(): ?string { return $this->vaultRecoveryEnvelope; }
-    public function setVaultRecoveryEnvelope(?string $envelope): void { $this->vaultRecoveryEnvelope = $envelope; }
-
     // Secret TOTP chiffre au repos avec APP_SECRET (pas la cle du coffre).
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $totpSecret = null;

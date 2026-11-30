@@ -8,7 +8,6 @@
     <div class="ds-admin-header-actions"><span class="ds-admin-user">{{ app.user.userIdentifier }}</span><form method="post" action="{{ path('app_logout') }}" class="ds-admin-logout"><input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}"><button type="submit" class="ds-admin-btn ds-admin-btn-outline">Se déconnecter</button></form></div>
   </header>
   <section class="ds-admin-heading"><div><span class="ds-admin-eyebrow">CONSOLE DE GESTION</span><h1>Administration</h1><p>Comptes, accès et partages. Aucun secret de coffre n'est consultable ici.</p></div><span class="ds-admin-trust">Gestion sécurisée des accès</span></section>
-  <p><a class="ds-admin-btn" href="{{ path('ds_admin_password_recovery') }}">Demandes de récupération</a></p>
   <nav class="ds-admin-tabs" aria-label="Rubriques administrateur">
     <button type="button" class="ds-admin-tab active" data-admin-tab="overview" aria-current="page">Vue générale</button>
     <button type="button" class="ds-admin-tab" data-admin-tab="users">Utilisateurs</button>
@@ -26,7 +25,7 @@
     </div>
     <div class="ds-admin-info-grid">
       <article class="ds-admin-panel"><h2>Gestion des comptes</h2><p>Ajoutez un utilisateur avec un mot de passe temporaire, modifiez son adresse, son rôle ou son état, ou supprimez son compte après vérification des données concernées.</p><button class="ds-admin-btn" type="button" data-open-page="users">Gérer les utilisateurs</button></article>
-      <article class="ds-admin-panel"><h2>Confidentialité du coffre</h2><p>L'administrateur gère les comptes et les droits, mais ne peut pas afficher les mots de passe chiffrés. Il peut autoriser une récupération de connexion, sans déchiffrer ni réinitialiser le coffre.</p><button class="ds-admin-btn ds-admin-btn-outline" type="button" data-open-page="audit">Consulter le journal</button></article>
+      <article class="ds-admin-panel"><h2>Confidentialité du coffre</h2><p>L'administrateur gère les comptes et les droits, mais ne peut pas afficher les mots de passe chiffrés. Il ne peut pas réinitialiser le mot de passe d'un coffre déjà initialisé.</p><button class="ds-admin-btn ds-admin-btn-outline" type="button" data-open-page="audit">Consulter le journal</button></article>
     </div>
   </section>
   <section id="admin-page-users" data-admin-page="users" hidden>
