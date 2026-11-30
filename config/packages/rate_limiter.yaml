@@ -44,3 +44,8 @@ framework:
             policy: sliding_window
             limit: 60
             interval: '15 minutes'
+
+        ds_credential_request:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'

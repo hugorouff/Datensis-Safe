@@ -18,7 +18,7 @@ assert.match(accounts, /X-Admin-Actor-Id/);
 assert.match(accounts, /'code' => 'csrf_invalid'/);
 assert.match(vault, /private, no-store, max-age=0/);
 assert.match(twig, /window\.DS_ADMIN_ID=/);
-assert.match(twig, /datensis-admin\.js'\) \}\}\?v=20261030-4/);
+assert.match(twig, /datensis-admin\.js'\) \}\}\?v=20261130-invitations/);
 assert.match(php, /UPDATE vault_share SET revoked_at=:now, encrypted_bundle=:empty/);
 assert(js.includes("await api('/api/admin/shares/'+encodeURIComponent(s.id)+'/revoke','POST')"));
 function setup(fetch,confirm = () => { throw Error('Unexpected confirmation'); }) {
@@ -29,11 +29,12 @@ function setup(fetch,confirm = () => { throw Error('Unexpected confirmation'); }
     document:{querySelector(sel){assert.equal(sel,'.ds-admin-user');return label;}},
     fetch,URL,Error,JSON,String
   };
+  vm.runInNewContext(read('public/assets/json-response.js'),context);
   vm.runInNewContext(source+'\nthis.callApi=api;',context);
   return {api:context.callApi,window:context.window,label};
 }
-const ok = body => ({ok:true,status:200,redirected:false,json:async()=>body});
-const denied = (body,status=403) => ({ok:false,status,redirected:false,json:async()=>body});
+const ok = body => ({ok:true,status:200,redirected:false,headers:{get:()=> 'application/json'},json:async()=>body});
+const denied = (body,status=403) => ({ok:false,status,redirected:false,headers:{get:()=> 'application/json'},json:async()=>body});
 const actor = (token='FRESH',id='admin-123',email='admin@example.com') => ({csrfToken:token,actorId:id,actorEmail:email});
 (async()=>{
   {

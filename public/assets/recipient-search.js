@@ -1,9 +1,11 @@
 /* Recherche limitee aux comptes utilisateurs actifs, sans exposer de mots de passe. */
 'use strict';
 (() => {
-  const input = document.getElementById('account-share-email');
-  const list = document.getElementById('account-share-suggestions');
-  const status = document.getElementById('account-share-search-status');
+  for (const prefix of ['account-share','item-recipient','request-recipient']) bind(prefix);
+  function bind(prefix) {
+  const input = document.getElementById(prefix+'-email');
+  const list = document.getElementById(prefix+'-suggestions');
+  const status = document.getElementById(prefix+'-search-status');
   if (!input || !list || !status) return;
 
   let timer = null;
@@ -47,7 +49,7 @@
     for (const [i, email] of emails.entries()) {
       if (typeof email !== 'string') continue;
       const button = document.createElement('button');
-      button.id = 'ds-recipient-result-' + i;
+      button.id = prefix+'-result-' + i;
       button.type = 'button';
       button.className = 'ds-recipient-option';
       button.setAttribute('role', 'option');
@@ -68,6 +70,7 @@
   input.addEventListener('input', () => {
     abort();
     hide();
+    if(input.readOnly)return;
     const query = input.value.trim().toLowerCase();
     if (query.length < 3) {
       status.textContent = 'Saisissez au moins 3 caractères pour rechercher un compte.';
@@ -86,7 +89,7 @@
           method: 'GET', credentials: 'same-origin', cache: 'no-store',
           headers: {'Accept': 'application/json'}, signal: controller.signal
         });
-        const result = await response.json();
+        const result = await globalThis.DatensisReadJson(response);
         if (current !== generation || input.value.trim().toLowerCase() !== query) return;
         if (!response.ok) throw Error(result.error || 'Recherche indisponible.');
         show(Array.isArray(result.results) ? result.results : []);
@@ -109,4 +112,5 @@
   });
   document.addEventListener('datensis:vault-locked', () => {abort();hide();input.value='';status.textContent='Saisissez au moins 3 caractères pour rechercher un compte.';});
   document.addEventListener('datensis:recipient-clear', () => {abort();hide();status.textContent='Saisissez au moins 3 caractères pour rechercher un compte.';});
+  }
 })();

@@ -12,7 +12,7 @@
   const showError=s=>{el('invite-error').textContent=s;el('invite-error').hidden=!s;};
   async function api(action,body){
     const r=await fetch(location.pathname+'/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'Accept':'application/json'},body:JSON.stringify(body)});
-    let data;try{data=await r.json();}catch{throw Error('Réponse invalide du serveur.');}
+    let data;try{data=await globalThis.DatensisReadJson(r);}catch{throw Error('Réponse invalide du serveur.');}
     if(!r.ok)throw Error(data.error||'Opération refusée.');return data;
   }
   el('invite-consent').onsubmit=async e=>{

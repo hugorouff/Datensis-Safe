@@ -9,7 +9,7 @@
   async function post(path, data) {
     const res = await fetch(path, {method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(data)});
-    const body = await res.json();
+    const body = await globalThis.DatensisReadJson(res);
     if (!res.ok) throw new Error(body.error || 'Une erreur est survenue.');
     return body;
   }

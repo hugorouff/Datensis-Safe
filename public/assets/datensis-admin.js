@@ -9,7 +9,7 @@ const state={page:'overview',q:'',number:1,total:0,pageSize:25,users:[],active:n
 async function refreshAdminCsrf(){
  const r=await fetch('/api/admin/csrf',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'follow',headers:{'Accept':'application/json'}});
  if(r.redirected&&new URL(r.url).pathname==='/login')throw Error('Session expirée. Reconnectez-vous comme administrateur.');
- let body;try{body=await r.json();}catch{throw Error('Session administrateur invalide. Ouvrez à nouveau /admin.');}
+ let body;try{body=await globalThis.DatensisReadJson(r);}catch{throw Error('Session administrateur invalide. Ouvrez à nouveau /admin.');}
  if(!r.ok)throw Error(body.error||'Accès administrateur refusé : reconnectez-vous.');
  if(typeof body.actorId!=='string'||!body.actorId||typeof body.actorEmail!=='string'||!body.actorEmail){
   throw Error('Impossible de vérifier le compte administrateur. Rechargez la page.');
@@ -37,7 +37,7 @@ async function api(url, method='GET', data){
  for(let attempt=0;attempt<2;attempt++){
   const r=await fetch(url,{method,credentials:'same-origin',cache:'no-store',redirect:'follow',headers:write?{'Content-Type':'application/json','Accept':'application/json','X-CSRF-Token':csrf,'X-Admin-Actor-Id':String(window.DS_ADMIN_ID||'')}:{'Accept':'application/json'},...(write?{body:JSON.stringify(data||{})}:{})});
   if(r.redirected&&new URL(r.url).pathname==='/login')throw Error('Session expirée. Reconnectez-vous et rechargez la page.');
-  let json;try{json=await r.json();}catch{throw Error('Réponse serveur non JSON. Vérifiez que la session administrateur est active.');}
+  let json;try{json=await globalThis.DatensisReadJson(r);}catch{throw Error('Réponse serveur non JSON. Vérifiez que la session administrateur est active.');}
   // Cas exceptionnel : session regeneree entre la verification et le POST.
   // Reessayer une seule fois, uniquement pour une erreur CSRF explicite.
   if(write&&r.status===403&&json.code==='csrf_invalid'&&attempt===0){await refreshAdminCsrf();continue;}

@@ -31,6 +31,7 @@ final class VaultController extends AbstractController
 
     #[Route('/vault', name: 'app_vault', methods: ['GET'])]
     #[Route('/passwords', name: 'app_passwords', methods: ['GET'])]
+    #[Route('/requests', name: 'app_credential_requests_page', methods: ['GET'])]
     #[Route('/shares', name: 'app_shares_page', methods: ['GET'])]
     #[Route('/send', name: 'app_send', methods: ['GET'])]
     #[Route('/security-center', name: 'app_security_center', methods: ['GET'])]

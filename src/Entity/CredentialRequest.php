@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
+#[ORM\Entity]
+#[ORM\Table(name: 'vault_credential_request')]
+class CredentialRequest
+{
+    #[ORM\Id, ORM\Column(length: 36)]
+    public string $id;
+    #[ORM\ManyToOne(targetEntity: User::class), ORM\JoinColumn(name: 'sender_id', nullable: false, onDelete: 'CASCADE')]
+    public User $sender;
+    #[ORM\ManyToOne(targetEntity: User::class), ORM\JoinColumn(name: 'recipient_id', nullable: false, onDelete: 'CASCADE')]
+    public User $recipient;
+    #[ORM\Column(length: 180)]
+    public string $clientEmail;
+    #[ORM\Column(length: 64, unique: true)]
+    public string $tokenHash;
+    #[ORM\Column(length: 200)]
+    public string $title;
+    #[ORM\Column(type: 'datetime_immutable')]
+    public \DateTimeImmutable $createdAt;
+    #[ORM\Column(type: 'datetime_immutable')]
+    public \DateTimeImmutable $expiresAt;
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $completedAt = null;
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $revokedAt = null;
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $sentAt = null;
+
+    public function usable(): bool
+    {
+        return !$this->completedAt && !$this->revokedAt && $this->expiresAt > new \DateTimeImmutable('now', new \DateTimeZone('UTC'))
+            && !$this->sender->isDisabled() && !$this->recipient->isDisabled()
+            && !in_array('ROLE_ADMIN', $this->sender->getRoles(), true)
+            && !in_array('ROLE_ADMIN', $this->recipient->getRoles(), true);
+    }
+}

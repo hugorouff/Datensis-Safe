@@ -1,4 +1,4 @@
 {% extends 'base.html.twig' %}
 {% block title %}Ouvrir un Send sécurisé{% endblock %}
 {% block body %}<main class="recipient-page"><div class="recipient-header"><span class="datensis-mark" aria-hidden="true"></span><strong>Datensis Safe</strong></div><section class="recipient-card"><div class="shield-graphic">➤</div><h1>Un contenu sécurisé vous a été envoyé</h1><p>Ouvrez ce partage temporaire. Il sera déchiffré localement dans votre navigateur.</p><p id="recipient-status" role="status">Vérification du lien…</p><form id="recipient-form" hidden><label>Mot de passe d'accès<input type="password" id="recipient-password" autocomplete="off" placeholder="Saisissez le mot de passe"></label><button type="submit" class="btn primary full">Afficher le partage</button></form><div id="recipient-content" hidden></div><p class="help-text">Ce lien fonctionne uniquement tant qu'il n'a pas expiré ou atteint sa limite d'accès.</p></section></main>{% endblock %}
-{% block scripts %}<script defer src="{{ asset('assets/receive.js') }}"></script>{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/receive.js') }}?v=20261130-invitations"></script>{% endblock %}

@@ -10,6 +10,7 @@
             <a href="{{ path('app_vault') }}" data-view="vault" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">◈</span><span>Mon coffre</span></a>
             <a href="{{ path('app_send') }}" data-view="send" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">↗</span><span>Send</span></a>
             <a href="{{ path('app_shares_page') }}" data-view="shares" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">♧</span><span>Partages entre comptes</span></a>
+            <a href="{{ path('app_credential_requests_page') }}" data-view="requests" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">✉</span><span>Demandes d’identifiants</span></a>
         </nav>
         {% if is_granted('ROLE_ADMIN') %}<nav class="bw-nav ds-nav-primary" aria-label="Administration"><a href="{{ path('app_admin') }}" data-view="admin" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">⚑</span><span>Administration</span></a></nav>{% endif %}
         <div class="nav-title">BOÎTE À OUTILS</div>
@@ -119,6 +120,19 @@
                     <div class="tool-card settings-card"><h2>Accès que j’ai accordés</h2><p class="muted">Une révocation bloque la consultation future depuis Datensis Safe ; elle ne peut pas effacer un secret déjà copié.</p><div id="account-share-outgoing" class="ds-account-share-list"></div></div>
                     <div class="tool-card settings-card"><h2>Demandes et accès reçus</h2><p class="muted">Acceptez uniquement les accès que vous attendez. Vous pourrez les retrouver dans « Mon coffre » sous votre propre dossier.</p><button type="button" id="account-share-refresh" class="btn outline">Actualiser les partages</button><p id="account-share-status" role="status" aria-live="polite" hidden></p><div id="account-share-incoming" class="ds-account-share-list"></div></div>
                 </section>
+                <section id="view-requests" data-panel="requests" hidden>
+                    <div class="view-heading"><div><div class="bread">Datensis Safe / Collaboration privée</div><h1>Demandes d’identifiants</h1><p class="muted">Invitez un client à créer son compte et à partager un accès de son choix avec un destinataire identifié.</p></div></div>
+                    <div id="credential-incoming" class="tool-card settings-card" hidden></div>
+                    <div class="tool-card settings-card" {% if app.user.invitedClient %}hidden{% endif %}><h2>Nouvelle invitation</h2><p>Le mail contient uniquement un lien temporaire. Ne mettez aucun identifiant, mot de passe ou code de vérification dans l’objet.</p>
+                    <form id="credential-request-form" class="form-stack">
+                        <label>Adresse e-mail du client<input type="email" id="request-client-email" maxlength="180" required autocomplete="off"></label>
+                        <label>Objet de la demande<input id="request-title" maxlength="200" required placeholder="Ex. : Accès à votre espace professionnel"></label>
+                        <div class="ds-recipient-field"><label for="request-recipient-email">Partager avec (compte Safe existant)</label><input id="request-recipient-email" type="email" maxlength="180" required autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="request-recipient-suggestions" aria-expanded="false" placeholder="Rechercher un compte…"><div id="request-recipient-suggestions" class="ds-recipient-suggestions" role="listbox" hidden></div><small id="request-recipient-search-status" class="muted" role="status">Saisissez au moins 3 caractères.</small><button type="button" class="btn outline" id="request-self">Moi-même</button></div>
+                        <label>Validité<select id="request-days"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select></label>
+                        <button class="btn primary" id="request-send" type="submit">Créer et envoyer l’invitation</button>
+                    </form><div id="request-link-result" hidden><p id="request-delivery-status" role="status"></p><label>Lien privé<input id="request-link" readonly autocomplete="off"></label><button id="request-copy" type="button" class="btn outline">Copier le lien</button></div></div>
+                    <div class="tool-card settings-card"><h2>Demandes envoyées</h2><button id="request-refresh" type="button" class="btn outline">Actualiser</button><p id="request-status" role="status"></p><div id="request-list" class="ds-account-share-list"></div></div>
+                </section>
                 <section id="view-send" data-panel="send" hidden>
                     <div class="view-heading"><div><div class="bread">Partage sécurisé</div><h1>Send</h1><p class="muted">Partagez un mot de passe enregistré, un texte ou un fichier à l’aide d’un lien chiffré temporaire.</p></div><div class="action-pair"><button class="btn outline" id="refresh-sends" type="button">↻ Actualiser</button><button class="btn primary" id="new-send" type="button">＋ &nbsp; Nouveau Send</button></div></div>
                     <div class="info-banner"><span>♢</span><div><strong>Partage à durée limitée</strong><p>La clé de déchiffrement reste dans le fragment du lien. Le serveur n'y a pas accès. Les fichiers sont limités à 2 Mo dans cette version.</p></div></div>
@@ -212,6 +226,12 @@
             <div id="ssh-fields" class="form-group" hidden><label>Clé publique<textarea id="item-publicKey" rows="3"></textarea></label><label>Clé privée<textarea id="item-privateKey" rows="5"></textarea></label></div>
             <div class="ds-folder-selector"><label>Entreprise / dossier / sous-dossier<select id="item-folder"><option value="">Sans dossier</option></select></label><button type="button" class="btn outline" id="item-new-folder">+ Créer un dossier</button></div>
             <label>Notes<textarea id="item-notes" rows="3" maxlength="10000"></textarea></label><label class="checkline"><input id="item-favorite" type="checkbox"> Ajouter aux favoris</label>
+            <div id="item-share-fields" class="form-group">
+                <h3>Partager cet identifiant</h3><p id="item-request-info" class="muted" hidden></p>
+                <div class="ds-recipient-field"><label for="item-recipient-email">Rechercher un compte (facultatif)</label><input type="email" id="item-recipient-email" maxlength="180" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="item-recipient-suggestions" aria-expanded="false" placeholder="Rechercher par e-mail"><div id="item-recipient-suggestions" class="ds-recipient-suggestions" role="listbox" hidden></div><small id="item-recipient-search-status" class="muted" role="status">Saisissez au moins 3 caractères.</small></div>
+                <label class="check-row"><input type="checkbox" id="item-share-consent"> Je confirme le partage du nom, de l’identifiant, du mot de passe et du site avec le compte indiqué. Le destinataire devra accepter l’accès.</label>
+                <small class="muted">Les notes et autres champs restent privés. Ne partagez jamais votre mot de passe principal Safe ni un code de vérification.</small>
+            </div>
         </div><div class="dialog-bottom"><button class="btn danger" type="button" id="delete-item" hidden>Supprimer l’identifiant</button><span class="flex-fill"></span><button class="btn outline" id="cancel-dialog" type="button">Annuler</button><button class="btn primary" id="save-item" type="submit">Enregistrer</button></div></form>
 </dialog>
 <dialog class="editor-dialog" id="send-dialog" aria-labelledby="send-dialog-title">
@@ -279,4 +299,4 @@
     </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261125-vault-refresh"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261030-share-auto2"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261130-invitations"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}

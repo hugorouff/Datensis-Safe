@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\CredentialRequestContext;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -36,6 +37,7 @@ final class AuthController extends AbstractController
         Request $request,
         AuthenticationUtils $authenticationUtils,
         bool $allowRegistration,
+        CredentialRequestContext $invitationContext,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.vault_2fa_enabled%')] bool $twoFactorEnabled,
     ): Response
     {
@@ -47,9 +49,9 @@ final class AuthController extends AbstractController
         $registeredEmail = $request->getSession()->getFlashBag()->get('registered_email')[0] ?? null;
 
         return $this->render('auth/login.html.twig', [
-            'last_username' => $registeredEmail ?? $authenticationUtils->getLastUsername(),
+            'last_username' => $registeredEmail ?? $invitationContext->current($request)?->clientEmail ?? $authenticationUtils->getLastUsername(),
             'error' => $authenticationUtils->getLastAuthenticationError(),
-            'allow_registration' => $allowRegistration,
+            'allow_registration' => $allowRegistration || $invitationContext->current($request) !== null,
             'vault_2fa_enabled' => $twoFactorEnabled,
         ]);
     }
@@ -60,9 +62,11 @@ final class AuthController extends AbstractController
         EntityManagerInterface $em,
         UserPasswordHasherInterface $passwordHasher,
         bool $allowRegistration,
+        CredentialRequestContext $invitationContext,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.vault_2fa_enabled%')] bool $twoFactorEnabled,
     ): Response {
-        if (!$allowRegistration) {
+        $invitation = $invitationContext->current($request);
+        if (!$allowRegistration && !$invitation) {
             throw $this->createNotFoundException('Inscriptions desactivees.');
         }
         if ($this->getUser() !== null) {
@@ -70,7 +74,7 @@ final class AuthController extends AbstractController
             return $this->redirectToRoute($twoFactorEnabled ? 'app_twofactor_challenge' : ($this->isGranted('ROLE_ADMIN') ? 'app_admin' : 'app_vault'));
         }
 
-        $email = '';
+        $email = $invitation?->clientEmail ?? '';
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('register', (string) $request->request->get('_csrf_token', ''))) {
                 throw $this->createAccessDeniedException('CSRF invalide.');
@@ -78,7 +82,9 @@ final class AuthController extends AbstractController
             $email = strtolower(trim((string) $request->request->get('email', '')));
             $password = (string) $request->request->get('password', '');
             $confirm = (string) $request->request->get('confirm', '');
-            if (strlen($email) > 180 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            if ($invitation && $email !== $invitation->clientEmail) {
+                $this->addFlash('error', 'Utilisez l’adresse destinataire de l’invitation.');
+            } elseif (strlen($email) > 180 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                 $this->addFlash('error', 'Adresse e-mail invalide.');
             } elseif (strlen($password) < 12 || strlen($password) > 1024) {
                 $this->addFlash('error', 'Choisissez un mot de passe de connexion entre 12 et 1024 caracteres.');
@@ -88,6 +94,7 @@ final class AuthController extends AbstractController
                 $this->addFlash('error', 'Adresse deja utilisee.');
             } else {
                 $user = new User(Uuid::v4()->toRfc4122(), $email);
+                if ($invitation) $user->markInvitedClient();
                 $user->setPasswordHash($passwordHasher->hashPassword($user, $password));
                 $em->persist($user);
                 try {
@@ -104,7 +111,8 @@ final class AuthController extends AbstractController
         }
 
         return $this->render('auth/register.html.twig', [
-            'email' => $email,
+            'email' => $invitation?->clientEmail ?? $email,
+            'invited' => $invitation !== null,
             'vault_2fa_enabled' => $twoFactorEnabled,
         ]);
     }

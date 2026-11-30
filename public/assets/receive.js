@@ -10,7 +10,7 @@
     message('Ouverture sécurisée en cours…');
     try {
       const r=await fetch('/api/send-public/'+encodeURIComponent(token)+'/open',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({password})});
-      const result=await r.json();if(!r.ok){if(r.status===403){message('Un mot de passe est nécessaire pour ouvrir ce partage.');$('recipient-form').hidden=false;}else message(result.error||'Partage indisponible.');return;}
+      const result=await globalThis.DatensisReadJson(r);if(!r.ok){if(r.status===403){message('Un mot de passe est nécessaire pour ouvrir ce partage.');$('recipient-form').hidden=false;}else message(result.error||'Partage indisponible.');return;}
       const key=await crypto.subtle.importKey('raw',fromB64(keyString),{name:'AES-GCM'},false,['decrypt']);
       const env=result.payload;
       const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(env.iv)},key,fromB64(env.data));

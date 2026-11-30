@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\CredentialRequestContext;
 use App\Security\EmailOtpSender;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -155,20 +156,26 @@ final class AccountShareController extends AbstractController
         }
         // '%' et '_' doivent etre pris litteralement et non comme jokers SQL.
         $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
+        $params=['owner'=>$me->getId(),'query'=>$pattern];
+        $contacts='';
+        if ($me->isInvitedClient()) {
+            $contacts=' AND EXISTS (SELECT 1 FROM vault_credential_request r WHERE r.recipient_id=vault_user.id AND r.client_email=:client AND r.revoked_at IS NULL AND (r.completed_at IS NOT NULL OR r.expires_at>:now))';
+            $params['client']=$me->getEmail(); $params['now']=$this->now();
+        }
         $emails = $em->getConnection()->fetchFirstColumn(
             "SELECT email FROM vault_user
              WHERE id <> :owner
                AND disabled_at IS NULL
-               AND roles NOT LIKE '%ROLE_ADMIN%'
-               AND LOWER(email) LIKE :query ESCAPE '!'
+               AND CAST(roles AS TEXT) NOT LIKE '%ROLE_ADMIN%'
+               AND LOWER(email) LIKE :query ESCAPE '!'".$contacts."
              ORDER BY email ASC LIMIT 10",
-            ['owner' => $me->getId(), 'query' => $pattern]
+            $params
         );
         return $this->out(['results' => array_values(array_map('strval', $emails))]);
     }
 
     #[Route('/recipient', name:'ds_shares_recipient', methods:['POST'])]
-    public function recipient(Request $request, EntityManagerInterface $em,
+    public function recipient(Request $request, EntityManagerInterface $em, CredentialRequestContext $requests,
         #[Autowire(service:'limiter.ds_share_lookup')] RateLimiterFactory $limiter): JsonResponse
     {
         if (!$this->csrf($request)) return $this->out(['error'=>'CSRF invalide.'],403);
@@ -179,7 +186,7 @@ final class AccountShareController extends AbstractController
         $email=is_array($b)?strtolower(trim((string)($b['email']??''))):'';
         if (strlen($email)>180||!filter_var($email,FILTER_VALIDATE_EMAIL)||$email===$me->getEmail()) return $this->out(['error'=>'Adresse destinataire invalide.'],422);
         $to=$em->getRepository(User::class)->findOneBy(['email'=>$email]);
-        if (!$to instanceof User || $to->isDisabled() || in_array('ROLE_ADMIN', $to->getRoles(), true)) {
+        if (!$to instanceof User || $to->isDisabled() || in_array('ROLE_ADMIN', $to->getRoles(), true) || !$requests->canShareWith($me,$to)) {
             return $this->out(['error'=>'Compte utilisateur introuvable ou suspendu.'],404);
         }
         // Un compte nouvellement cree est selectionnable immediatement : le partage
@@ -222,7 +229,7 @@ final class AccountShareController extends AbstractController
     }
 
     #[Route('',name:'ds_shares_create',methods:['POST'])]
-    public function create(Request $request, EntityManagerInterface $em): JsonResponse
+    public function create(Request $request, EntityManagerInterface $em, CredentialRequestContext $requests): JsonResponse
     {
         if (!$this->csrf($request)) return $this->out(['error'=>'CSRF invalide.'],403);
         $me=$this->me();
@@ -230,9 +237,17 @@ final class AccountShareController extends AbstractController
         $b=$this->input($request);
         $email=is_array($b)?strtolower(trim((string)($b['recipientEmail']??''))):'';
         $scope=$b['scope']??null;
+        $requestId=$b['requestId']??null;
+        $invitation=null;
+        if ($requestId !== null) {
+            $invitation=$requests->current($request);
+            if (!is_string($requestId) || !$invitation || $invitation->id!==$requestId || $invitation->clientEmail!==$me->getEmail() || $invitation->recipient->getEmail()!==$email || $scope!=='entry' || ($b['consent']??null)!==true) {
+                return $this->out(['error'=>'Invitation indisponible ou destinataire incorrect.'],403);
+            }
+        }
         if (!in_array($scope,['entry','folder'],true)||strlen($email)>180||!filter_var($email,FILTER_VALIDATE_EMAIL)||$email===$me->getEmail()) return $this->out(['error'=>'Partage invalide.'],422);
         $to=$em->getRepository(User::class)->findOneBy(['email'=>$email]);
-        if (!$to instanceof User || $to->isDisabled() || in_array('ROLE_ADMIN', $to->getRoles(), true)) {
+        if (!$to instanceof User || $to->isDisabled() || in_array('ROLE_ADMIN', $to->getRoles(), true) || !$requests->canShareWith($me,$to)) {
             return $this->out(['error'=>'Destinataire non disponible.'],404);
         }
         $metadata=$this->envelope($b['ownerMetadata']??null);
@@ -240,6 +255,7 @@ final class AccountShareController extends AbstractController
         // la reference chiffree du proprietaire, jamais les mots de passe ni une cle privee.
         // L'emetteur finalisera le partage dans son navigateur apres activation du compte.
         $pending=$to->getSharingPublicKey()===null;
+        if ($invitation && ($pending || $to->getId() !== $invitation->recipient->getId())) return $this->out(['error'=>'Le coffre du destinataire doit rester actif et initialisé.'],409);
         if ($pending && ($b['pending']??false)!==true) return $this->out(['error'=>'Le destinataire doit se connecter une premiere fois.'],409);
         $bundle=$pending ? '{}' : $this->sealed($b['encryptedBundle']??null);
         if ($metadata===null||$bundle===null||strlen($metadata)>12000||strlen($bundle)>240000) return $this->out(['error'=>'Contenu chiffré invalide.'],422);
@@ -248,11 +264,22 @@ final class AccountShareController extends AbstractController
         $num=(int)$conn->fetchOne('SELECT COUNT(*) FROM vault_share WHERE owner_id=:id AND revoked_at IS NULL AND declined_at IS NULL',['id'=>$me->getId()]);
         if ($num>=500) return $this->out(['error'=>'Limite de partages atteinte.'],409);
         $id=Uuid::v4()->toRfc4122();$now=$this->now();
-        $conn->insert('vault_share',[
-            'id'=>$id,'owner_id'=>$me->getId(),'recipient_id'=>$to->getId(),'scope_type'=>$scope,
-            'owner_metadata'=>$metadata,'encrypted_bundle'=>$bundle,
-            'created_at'=>$now,'updated_at'=>$now,'accepted_at'=>null,'consent_version'=>null,'declined_at'=>null,'revoked_at'=>null,
-        ]);
+        // Pour une invitation, l'enregistrement du partage et sa clôture sont atomiques.
+        $conn->beginTransaction();
+        try {
+            if ($invitation) {
+                $changed=$conn->executeStatement('UPDATE vault_credential_request SET completed_at=:now WHERE id=:id AND token_hash=:hash AND client_email=:email AND recipient_id=:recipient AND completed_at IS NULL AND revoked_at IS NULL AND expires_at>:now',
+                    ['now'=>$now,'id'=>$invitation->id,'hash'=>$invitation->tokenHash,'email'=>$me->getEmail(),'recipient'=>$to->getId()]);
+                if ($changed!==1) { $conn->rollBack(); return $this->out(['error'=>'Invitation déjà terminée, révoquée ou expirée.'],409); }
+            }
+            $conn->insert('vault_share',[
+                'id'=>$id,'owner_id'=>$me->getId(),'recipient_id'=>$to->getId(),'scope_type'=>$scope,
+                'owner_metadata'=>$metadata,'encrypted_bundle'=>$bundle,
+                'created_at'=>$now,'updated_at'=>$now,'accepted_at'=>null,'consent_version'=>null,'declined_at'=>null,'revoked_at'=>null,
+            ]);
+            $conn->commit();
+        } catch (\Throwable $e) { $conn->rollBack(); throw $e; }
+        if ($invitation) $request->getSession()->remove('ds_credential_request');
         return $this->out(['id'=>$id,'ok'=>true,'pending'=>$pending],201);
     }
 

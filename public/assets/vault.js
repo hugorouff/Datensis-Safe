@@ -23,6 +23,8 @@
   let argon2Loader = null;
   if(location.pathname==='/mini') document.body.classList.add('mini-mode');
   const state = {key:null, initial:null, items:[], sends:[], filter:'all', view:'vault', search:'',selectedId:null,editId:null,sendFilter:'all',folderSelected:'',lastActive:Date.now(),accountSharing:null,receivedItems:[]};
+  let activeCredentialRequest=null;
+  let editingCredentialRequest=null;
   const labels = {all:'Tous les éléments',favorite:'Favoris',login:'Identifiants',note:'Notes sécurisées',card:'Cartes bancaires',identity:'Identités',ssh:'Clés SSH',trash:'Corbeille'};
   const sublabels = {login:'Identifiant',note:'Note sécurisée',card:'Carte bancaire',identity:'Identité',ssh:'Clé SSH'};
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','address','phone','email','publicKey','privateKey','folder','notes'];
@@ -41,7 +43,7 @@
       // onglet change de compte. Toujours verifier l'identite avant d'ecrire.
       const check=await fetch('/api/vault/csrf',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
       let session;
-      try{session=await check.json();}catch{throw Error('Session expirée : reconnectez-vous puis rechargez le coffre.');}
+      try{session=await globalThis.DatensisReadJson(check);}catch{throw Error('Session expirée : reconnectez-vous puis rechargez le coffre.');}
       if(!check.ok||!session?.csrfToken)throw Error(session?.error||'Session expirée : reconnectez-vous.');
       // Comparer des identifiants immuables, et non des e-mails qui peuvent changer.
       // En cas de page ancienne, ne pas contourner la protection : recharger.
@@ -55,7 +57,7 @@
       opts.body=JSON.stringify(body??{});
     }
     const r=await fetch(path,opts);let data;
-    try{data=await r.json();}catch{throw Error('Réponse invalide du serveur. Vérifiez votre session.');}
+    data=await globalThis.DatensisReadJson(r);
     if(!r.ok)throw Error(data.error||'Erreur serveur.');return data;
   }
   async function vaultKey(passphrase,salt,kdfVersion=2) {
@@ -108,7 +110,7 @@
     const code=$('unlock-otp').value.trim();
     if(!code)throw Error('Demandez puis saisissez le code reçu par e-mail.');
     const r=await fetch('/2fa/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':otpCsrf},body:JSON.stringify({code}),cache:'no-store'});
-    const body=await r.json();if(!r.ok)throw Error(body.error||'Code 2FA incorrect.');
+    const body=await globalThis.DatensisReadJson(r);if(!r.ok)throw Error(body.error||'Code 2FA incorrect.');
     otpRequired=false;$('unlock-otp').value='';$('unlock-otp-wrap').hidden=true;
   }
   async function unlockWith(pass){
@@ -150,6 +152,7 @@
     navigateFromUrl();render();applyMiniIntent();toast(migratedFromPbkdf2?'Coffre déverrouillé et migré vers Argon2id.':'Coffre déverrouillé.');
     try { await ensureAccountSharing(ticket); }
     catch { /* L'interface affiche le detail et propose de reessayer. */ }
+    if(guard.active(ticket)) await loadCredentialRequests(true,ticket).catch(()=>{});
   }
   async function rekeyVault(oldKey,newPass,rotateSalt=true){
     const ticket=guard.ticket();
@@ -212,6 +215,8 @@
     delete window.__vaultBootstrapPassword;
     for(const d of ['item-dialog','send-dialog','folder-dialog'])if($(d).open)$(d).close();
     document.dispatchEvent(new Event('datensis:vault-locked'));
+    activeCredentialRequest=null;editingCredentialRequest=null;
+    $('credential-request-form').reset();$('request-link').value='';$('request-link-result').hidden=true;$('request-list').replaceChildren();$('credential-incoming').replaceChildren();$('credential-incoming').hidden=true;$('request-status').textContent='';
     state.key=null;state.items=[];state.sends=[];state.accountSharing=null;state.receivedItems=[];if(shareSyncTimer){clearTimeout(shareSyncTimer);shareSyncTimer=null;}state.folderSelected='';state.selectedId=null;state.editId=null;state.search='';
     // Ne pas conserver dans le DOM de lien d'invitation, de dépôt chiffre ni de secret admin.
     if($('admin-password'))$('admin-password').value='';
@@ -229,10 +234,10 @@
   $('lock-btn').onclick=lock;$('top-lock').onclick=lock;$('settings-lock').onclick=lock;
   function closeNav(){$('sidebar').classList.remove('open');$('sidebar-backdrop').classList.remove('visible');}
   $('menu-btn').onclick=()=>{$('sidebar').classList.add('open');$('sidebar-backdrop').classList.add('visible');};$('sidebar-backdrop').onclick=closeNav;
-  const paths={admin:'/admin',shares:'/shares',vault:'/vault',passwords:'/passwords',cockpit:'/cockpit',actions:'/actions',send:'/send',security:'/security-center',generator:'/generator',transfer:'/transfer',settings:'/settings'};
+  const paths={requests:'/requests',admin:'/admin',shares:'/shares',vault:'/vault',passwords:'/passwords',cockpit:'/cockpit',actions:'/actions',send:'/send',security:'/security-center',generator:'/generator',transfer:'/transfer',settings:'/settings'};
   function navigateFromUrl(){const path=location.pathname;const name=Object.keys(paths).find(x=>paths[x]===path)||'vault';state.view=name;if(name==='passwords')state.filter='login';else if(name==='vault'&&new URLSearchParams(location.search).has('filter'))state.filter=new URLSearchParams(location.search).get('filter');showView();}
   function navigate(view,filter) {if(filter)state.filter=filter;if(view==='passwords')state.filter='login';state.view=view;const href=paths[view]+(view==='vault'&&filter?'?filter='+encodeURIComponent(filter):'');history.pushState({},'',href);showView();closeNav();}
-  function showView(){const selected=state.view==='passwords'?'vault':state.view;document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==selected);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));$('breadcrumb').textContent=({vault:'Mon coffre',passwords:'Mots de passe',shares:'Partages entre comptes',send:'Send',cockpit:'Cockpit cabinet',actions:'Centre d’actions',security:'Centre de sécurité',generator:'Générateur',transfer:'Importer / Exporter',settings:'Paramètres',admin:'Administration'})[state.view]||'Mon coffre';render();if(state.view==='shares'){ensureAccountSharing().catch(()=>{});}if(state.view==='admin'&&$('admin-auth-box'))loadAdmin().catch(e=>toast(e.message));}
+  function showView(){const selected=state.view==='passwords'?'vault':state.view;document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==selected);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));$('breadcrumb').textContent=({vault:'Mon coffre',passwords:'Mots de passe',shares:'Partages entre comptes',requests:'Demandes d’identifiants',send:'Send',cockpit:'Cockpit cabinet',actions:'Centre d’actions',security:'Centre de sécurité',generator:'Générateur',transfer:'Importer / Exporter',settings:'Paramètres',admin:'Administration'})[state.view]||'Mon coffre';render();if(state.view==='shares'){ensureAccountSharing().catch(()=>{});}if(state.view==='requests'){loadCredentialRequests().catch(e=>{if(state.key)$('request-status').textContent=e.message;});}if(state.view==='admin'&&$('admin-auth-box'))loadAdmin().catch(e=>toast(e.message));}
   window.addEventListener('popstate',()=>{navigateFromUrl();});
   // Les liens /mini ouvrent le vrai coffre Symfony dans une petite fenetre.
   // Les secrets ne passent jamais dans le stockage de l'extension.
@@ -534,12 +539,12 @@
   function render(){if(!state.key)return;renderActions();renderCockpit();renderSecurityCenter();renderFolders();renderAccountShares();document.querySelectorAll('[data-filter]').forEach(el=>el.classList.toggle('active',el.dataset.filter===state.filter));const current=relevantItems();$('vault-filter').value=['all','favorite','login','card','identity','note','trash'].includes(state.filter)?state.filter:'all';$('section-title').textContent='Mon coffre';$('results-count').textContent=current.length+' élément'+(current.length>1?'s':'');const list=$('items-list');list.replaceChildren();if(!current.length){const empty=document.createElement('div');empty.className='list-empty';empty.innerHTML='<div class="blank-icon">◇</div><h3>Aucun élément</h3><p>Créez votre premier élément ou sélectionnez un autre filtre.</p>';list.append(empty);$('item-details').innerHTML='<div class="detail-empty"><div class="blank-icon">▣</div><h3>Aucun élément sélectionné</h3><p>Vos détails apparaîtront ici.</p></div>';return;}if(!current.some(x=>x.id===state.selectedId))state.selectedId=current[0].id;for(const item of current){const v=item.value;const row=document.createElement('button');row.type='button';row.className='vault-entry '+(state.selectedId===item.id?'selected':'');row.innerHTML=`<span class="entry-mark ${escapeHtml(v.type||'login')}">${escapeHtml((v.name||'?').slice(0,1).toUpperCase())}</span><span class="entry-text"><strong>${escapeHtml(v.name||'Sans nom')}</strong><small>${escapeHtml(item.shared?('Partagé par '+item.source):(v.type==='login'?v.username||v.url||'Identifiant':sublabels[v.type]||'Élément'))}</small><small class="entry-folder-path" title="Dossier">${escapeHtml(v.folder||'Sans dossier')}</small></span>${v.favorite?'<span class="gold-star">★</span>':''}`;row.onclick=()=>{state.selectedId=item.id;render();};list.append(row);}renderDetail();}
   function detailField(root,label,value,{secret=false,copy=false,multi=false}={}){if(!value)return;const wrap=document.createElement('div');wrap.className='detail-field';const l=document.createElement('div');l.className='detail-label';l.textContent=label;const row=document.createElement('div');row.className='detail-value';const span=document.createElement(multi?'pre':'span');span.className='detail-value-text';span.textContent=secret?'••••••••••••':value;row.append(span);if(secret){const b=document.createElement('button');b.type='button';b.className='icon-mini';b.textContent='Voir';let show=false,hideTimer=null;b.onclick=()=>{show=!show;span.textContent=show?value:'••••••••••••';b.textContent=show?'Masquer':'Voir';if(hideTimer)clearTimeout(hideTimer);if(show)hideTimer=setTimeout(()=>{show=false;span.textContent='••••••••••••';b.textContent='Voir';},15000);};row.append(b);}if(copy){const b=document.createElement('button');b.type='button';b.className='icon-mini';b.textContent='Copier';b.onclick=()=>copyText(value);row.append(b);}wrap.append(l,row);root.append(wrap);}
   function renderDetail(){const box=$('item-details');box.replaceChildren();const item=[...state.items,...state.receivedItems].find(x=>x.id===state.selectedId);if(!item)return;if(item.shared){renderSharedDetail(item);return;}const v=item.value;const head=document.createElement('div');head.className='detail-header';head.innerHTML=`<span class="detail-bigmark">${escapeHtml((v.name||'?').slice(0,1).toUpperCase())}</span><div><h2>${escapeHtml(v.name)}</h2><p>${escapeHtml(sublabels[v.type]||'Élément')}</p><span class="detail-folder-tag">Dossier : ${escapeHtml(v.folder||'Sans dossier')}</span></div>`;box.append(head);const actions=document.createElement('div');actions.className='detail-actions';const edit=document.createElement('button');edit.type='button';edit.className='btn primary';edit.textContent=v.deletedAt?'Restaurer':'Modifier';edit.onclick=()=>v.deletedAt?restoreItem(item.id):openEditor(item.id);actions.append(edit);if(!v.deletedAt){const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='btn danger ds-delete-entry';deleteButton.textContent='Supprimer';deleteButton.title='Placer cette fiche dans la corbeille';deleteButton.onclick=()=>moveItemToTrash(item.id);actions.append(deleteButton);const duplicate=document.createElement('button');duplicate.className='btn outline';duplicate.textContent='Dupliquer';duplicate.onclick=()=>{openEditor(null);const original=v;for(const field of fields)$('item-'+field).value=original[field]||'';$('item-type').value=original.type;$('item-name').value=(original.name||'Accès')+' (copie)';$('item-favorite').checked=false;updateItemType();};actions.append(duplicate);const fav=document.createElement('button');fav.className='btn outline';fav.textContent=v.favorite?'★ Favori':'☆ Favori';fav.onclick=()=>toggleFavorite(item.id);actions.append(fav);if(v.type==='login'&&typeof v.password==='string'&&v.password.length){const share=document.createElement('button');share.type='button';share.className='btn outline';share.textContent='Partager avec Send';share.onclick=()=>openSendDialog(item.id);actions.append(share);const accountShare=document.createElement('button');accountShare.type='button';accountShare.className='btn outline';accountShare.textContent='Donner accès à un compte';accountShare.onclick=()=>grantFromEntry(item);actions.append(accountShare);}}else {const remove=document.createElement('button');remove.className='btn danger';remove.textContent='Supprimer définitivement';remove.onclick=()=>deleteForever(item.id);actions.append(remove);}box.append(actions);const info=document.createElement('div');info.className='detail-info';if(v.type==='login'){detailField(info,'Nom d’utilisateur',v.username,{copy:true});detailField(info,'Mot de passe',v.password,{secret:true,copy:true});detailField(info,'Adresse du site',v.url,{copy:true});detailField(info,'Autres adresses de connexion',v.loginUrls,{multi:true});}if(v.type==='card'){detailField(info,'Titulaire',v.cardHolder);detailField(info,'Numéro',v.cardNumber,{secret:true,copy:true});detailField(info,'Expiration',v.expiry);detailField(info,'Cryptogramme',v.cvv,{secret:true,copy:true});}if(v.type==='identity'){for(const [k,n] of [['firstName','Prénom'],['lastName','Nom'],['email','E-mail'],['phone','Téléphone'],['address','Adresse']])detailField(info,n,v[k],{copy:true});}if(v.type==='ssh'){detailField(info,'Clé publique',v.publicKey,{multi:true,copy:true});detailField(info,'Clé privée',v.privateKey,{multi:true,secret:true,copy:true});}detailField(info,'Dossier',v.folder);detailField(info,'Notes sécurisées',v.notes,{multi:true});detailField(info,'Dernière modification',fmt(item.updatedAt));if(Array.isArray(v.history)&&v.history.length){detailField(info,'Historique local de la fiche (non certifie)',v.history.slice(-5).reverse().map(x=>fmt(x.at)+' · '+x.action).join('\n'),{multi:true});}box.append(info);}
-  async function saveValue(id,value){const itemBefore=id?state.items.find(x=>x.id===id):null;const prev=Array.isArray(itemBefore?.value?.history)?itemBefore.value.history:[];value.history=[...prev.slice(-14),{at:new Date().toISOString(),action:id?'Fiche mise a jour':'Fiche creee'}];const payload=await encrypt(value,state.key);if(id){const result=await api('/api/vault/entries/'+encodeURIComponent(id),'PUT',{payload});const item=state.items.find(x=>x.id===id);item.value=value;item.updatedAt=result.updatedAt;}else{const result=await api('/api/vault/entries','POST',{payload});state.items.push({id:result.id,updatedAt:result.updatedAt,value});state.selectedId=result.id;}render();scheduleShareSync();}
+  async function saveValue(id,value){const ticket=guard.ticket();assertActive(ticket);const itemBefore=id?state.items.find(x=>x.id===id):null;const prev=Array.isArray(itemBefore?.value?.history)?itemBefore.value.history:[];value.history=[...prev.slice(-14),{at:new Date().toISOString(),action:id?'Fiche mise a jour':'Fiche creee'}];const payload=await encrypt(value,state.key);assertActive(ticket);if(id){const result=await api('/api/vault/entries/'+encodeURIComponent(id),'PUT',{payload});assertActive(ticket);const item=state.items.find(x=>x.id===id);item.value=value;item.updatedAt=result.updatedAt;}else{const result=await api('/api/vault/entries','POST',{payload});assertActive(ticket);state.items.push({id:result.id,updatedAt:result.updatedAt,value});state.selectedId=result.id;id=result.id;}render();scheduleShareSync();return id;}
   async function toggleFavorite(id){const item=state.items.find(x=>x.id===id);if(!item)return;try{await saveValue(id,{...item.value,favorite:!item.value.favorite});}catch(e){toast(e.message);}}
-  function updateItemType(){for(const type of ['login','card','identity','ssh'])$(type+'-fields').hidden=$('item-type').value!==type;}
+  function updateItemType(){for(const type of ['login','card','identity','ssh'])$(type+'-fields').hidden=$('item-type').value!==type;$('item-share-fields').hidden=$('item-type').value!=='login';}
   $('item-type').onchange=updateItemType;
-  function openEditor(id=null){if(!state.key){toast('Déverrouillez votre coffre avant de modifier.');return;}renderFolders();const item=state.items.find(x=>x.id===id);if(id&&!item){toast('Cette fiche n’est plus disponible : actualisez le coffre.');return;}const v=item?.value||{type:'login',name:'',favorite:false};state.editId=id;$('item-form').reset();$('dialog-title').textContent=id?'Modifier '+(v.type==='login'?'un identifiant':'une fiche'):'Nouvel élément';$('item-form-error').hidden=true;$('item-form-error').textContent='';$('item-type').value=v.type||'login';$('item-name').value=v.name||'';for(const field of fields)$('item-'+field).value=v[field]??'';$('item-favorite').checked=!!v.favorite;$('delete-item').hidden=!id;$('item-password').type='password';$('toggle-password').textContent='Voir';updateItemType();$('item-dialog').showModal();$('item-name').focus();}
-  $('new-item').onclick=()=>openEditor();$('cockpit-add').onclick=()=>{navigate('cockpit');openEditor();};$('close-dialog').onclick=()=>$('item-dialog').close();$('cancel-dialog').onclick=()=>$('item-dialog').close();$('item-dialog').addEventListener('close',()=>{state.editId=null;$('item-form').reset();});
+  function openEditor(id=null,invitation=null){if(!state.key){toast('Déverrouillez votre coffre avant de modifier.');return;}renderFolders();const item=state.items.find(x=>x.id===id);if(id&&!item){toast('Cette fiche n’est plus disponible : actualisez le coffre.');return;}const v=item?.value||{type:'login',name:'',favorite:false};state.editId=id;editingCredentialRequest=invitation;$('item-form').reset();$('item-type').disabled=!!invitation;$('item-recipient-email').readOnly=!!invitation;$('item-request-info').hidden=!invitation;$('item-request-info').textContent=invitation?'Demande de '+invitation.senderEmail+' : '+invitation.title:'';if(invitation){$('item-recipient-email').value=invitation.recipientEmail;}document.dispatchEvent(new Event('datensis:recipient-clear'));$('dialog-title').textContent=id?'Modifier '+(v.type==='login'?'un identifiant':'une fiche'):'Nouvel élément';$('item-form-error').hidden=true;$('item-form-error').textContent='';$('item-type').value=v.type||'login';$('item-name').value=v.name||invitation?.title||'';for(const field of fields)$('item-'+field).value=v[field]??'';$('item-favorite').checked=!!v.favorite;$('delete-item').hidden=!id;$('item-password').type='password';$('toggle-password').textContent='Voir';updateItemType();$('item-dialog').showModal();$('item-name').focus();}
+  $('new-item').onclick=()=>openEditor();$('cockpit-add').onclick=()=>{navigate('cockpit');openEditor();};$('close-dialog').onclick=()=>$('item-dialog').close();$('cancel-dialog').onclick=()=>$('item-dialog').close();$('item-dialog').addEventListener('close',()=>{state.editId=null;editingCredentialRequest=null;$('item-form').reset();$('item-type').disabled=false;$('item-recipient-email').readOnly=false;$('item-request-info').textContent='';document.dispatchEvent(new Event('datensis:recipient-clear'));});
   function itemFormError(message,focusId=null){
     const box=$('item-form-error');box.textContent=message;box.hidden=false;
     if(focusId && $(focusId))$(focusId).focus();
@@ -581,13 +586,21 @@
       return itemFormError('L’adresse e-mail de cette identité est invalide.','item-email');
     }
     value.tags=actionTools.tags(value.tags).join(', ');
+    const invitation=editingCredentialRequest;
+    const recipient=value.type==='login'?$('item-recipient-email').value.trim().toLowerCase():'';
+    if(invitation&&(!recipient||recipient!==invitation.recipientEmail||!value.password))return itemFormError('Renseignez le mot de passe et confirmez le destinataire prévu.');
+    if(recipient&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||!$('item-share-consent').checked))return itemFormError('Vérifiez le destinataire et confirmez explicitement le partage.','item-recipient-email');
     $('save-item').disabled=true;
+    const ticket=guard.ticket();let saved=false;
     try{
-      await saveValue(state.editId,value);
       const wasEditing=!!state.editId;
+      if(recipient){await ensureAccountSharing(ticket);assertActive(ticket);const target=await api('/api/shares/recipient','POST',{email:recipient});assertActive(ticket);if(invitation&&!target.publicKey)throw Error('Le destinataire doit initialiser son coffre.');}
+      const savedId=await saveValue(state.editId,value);assertActive(ticket);saved=true;state.editId=savedId;
+      if(recipient){await grantAccountShare('entry',savedId,recipient,invitation?.id||null,ticket);assertActive(ticket);}
       $('item-dialog').close();
-      toast(wasEditing?'Fiche et mot de passe modifiés.':'Nouvelle fiche enregistrée.');
-    }catch(err){itemFormError('Enregistrement impossible : '+err.message);}
+      if(!recipient)toast(wasEditing?'Fiche et mot de passe modifiés.':'Nouvelle fiche enregistrée.');
+      if(invitation)await loadCredentialRequests(false,ticket);
+    }catch(err){if(guard.active(ticket)&&$('item-dialog').open)itemFormError((saved?'Fiche enregistrée, mais partage non confirmé : ':'Enregistrement impossible : ')+err.message);}
     finally{$('save-item').disabled=false;}
   });
   async function moveItemToTrash(id){
@@ -770,7 +783,7 @@
   });
   async function adminStatus(){
     const r=await fetch('/api/admin/status',{credentials:'same-origin',cache:'no-store'});
-    if(!r.ok)throw Error('Administration non disponible.');return (await r.json()).unlocked;
+    if(!r.ok)throw Error('Administration non disponible.');return (await globalThis.DatensisReadJson(r)).unlocked;
   }
   let adminBusy=false;
   async function loadAdmin(){
@@ -912,7 +925,7 @@
     const button=$('unlock-otp-send');button.disabled=true;lockError();
     try{
       const r=await fetch('/2fa/send',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':otpCsrf},body:'{}'});
-      const data=await r.json();if(!r.ok)throw Error(data.error||'Envoi du code impossible.');
+      const data=await globalThis.DatensisReadJson(r);if(!r.ok)throw Error(data.error||'Envoi du code impossible.');
       toast(data.message||'Code envoyé.');
     }catch(e){lockError(e.message);}finally{button.disabled=false;}
   };
@@ -1089,21 +1102,67 @@
     }
     if(changed)await refreshAccountShares(ticket);
   }
-  async function grantAccountShare(scope,target,email){
+  async function grantAccountShare(scope,target,email,requestId=null,ticket=guard.ticket()){
+    assertActive(ticket);
     
     if(!scope||!target)throw Error('Sélectionnez une fiche ou un dossier.');
     const recipient=await api('/api/shares/recipient','POST',{email});
+    assertActive(ticket);
     const content=shareCrypto.snapshot(state.items,scope,target);
     const ownerMetadata=await encrypt({scope,target,title:sharePath(scope,target)},state.key);
     // Aucun secret ne quitte le navigateur en clair. Si le compte n'a pas encore
     // de cle publique, seule une reference chiffree est enregistree en attente.
     const encryptedBundle=recipient.publicKey?await shareCrypto.seal(content,recipient.publicKey):null;
-    const result=await api('/api/shares','POST',{scope,recipientEmail:recipient.email,ownerMetadata,encryptedBundle,pending:!recipient.publicKey});
-    await refreshAccountShares();
+    assertActive(ticket);
+    const result=await api('/api/shares','POST',{scope,recipientEmail:recipient.email,ownerMetadata,encryptedBundle,pending:!recipient.publicKey,...(requestId?{requestId,consent:true}:{})});
+    assertActive(ticket);
+    // Le partage est déjà enregistré : un rafraîchissement raté ne doit pas créer un doublon.
+    try{await refreshAccountShares(ticket);}catch(e){if(guard.active(ticket))shareLoadError(e);}
+    assertActive(ticket);
     toast(result.pending
       ? 'Accès préparé : le destinataire doit se connecter une fois. Il sera chiffré automatiquement à votre prochaine connexion.'
       : 'Demande envoyée. Le destinataire doit accepter dans son compte.');
   }
+  async function loadCredentialRequests(autoOpen=false,ticket=guard.ticket()){
+    if(!state.key)return;
+    const data=await api('/api/credential-requests');assertActive(ticket);
+    activeCredentialRequest=data.incoming||null;
+    const incoming=$('credential-incoming');incoming.replaceChildren();incoming.hidden=!activeCredentialRequest;
+    if(activeCredentialRequest){
+      const i=activeCredentialRequest;const heading=document.createElement('h2');heading.textContent='Invitation reçue : '+i.title;
+      const text=document.createElement('p');text.textContent='Demande de '+i.senderEmail+'. Les identifiants choisis seront partagés avec '+i.recipientEmail+'.';
+      const button=shareButton('Renseigner les identifiants',async()=>{if(state.key)openEditor(null,i);},'btn primary');
+      incoming.append(heading,text,button);
+      if(autoOpen&&state.view!=='requests'){navigate('requests');}
+    }
+    const list=$('request-list');list.replaceChildren();
+    const labels={open:'Disponible',completed:'Partage enregistré',revoked:'Annulée',expired:'Expirée ou indisponible'};
+    for(const i of data.outgoing||[]){
+      const {card,actions}=shareCard(i.title,i.clientEmail+' → '+i.recipientEmail+' · '+(labels[i.status]||i.status)+' · expire le '+fmt(i.expiresAt)+(i.sentAt?' · Mail transmis':' · Lien manuel / envoi non confirmé'));
+      if(i.status==='open'){
+        actions.append(shareButton('Renvoyer / nouveau lien',async()=>{if(!confirm('Le lien précédent sera invalidé. Continuer ?'))return;const ticket=guard.ticket();const result=await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/renew','POST',{});assertActive(ticket);showCredentialLink(result);await loadCredentialRequests(false,ticket);}),shareButton('Annuler',async()=>{if(!confirm('Annuler cette invitation ?'))return;await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/revoke','POST',{});$('request-link').value='';$('request-link-result').hidden=true;await loadCredentialRequests();}));
+      }
+      list.append(card);
+    }
+    $('request-status').textContent=(data.outgoing||[]).length?'':'Aucune demande envoyée.';
+  }
+  function showCredentialLink(result){
+    $('request-link').value=result.url;$('request-link-result').hidden=false;
+    $('request-delivery-status').textContent=result.delivery==='sent'?'Mail transmis au service de messagerie.':result.delivery==='failed'?'Envoi non confirmé. Copiez le lien et transmettez-le au client par un canal privé.':'Brevo non configuré : copiez le lien et transmettez-le au client par un canal privé.';
+  }
+  $('request-self').onclick=()=>{$('request-recipient-email').value=$('app-shell').dataset.accountEmail;document.dispatchEvent(new Event('datensis:recipient-clear'));};
+  $('request-refresh').onclick=()=>loadCredentialRequests().catch(e=>{$('request-status').textContent=e.message;});
+  $('request-copy').onclick=()=>copyText($('request-link').value);
+  $('credential-request-form').addEventListener('submit',async e=>{
+    e.preventDefault();if(!state.key)return;
+    const ticket=guard.ticket();const btn=$('request-send');btn.disabled=true;$('request-link-result').hidden=true;$('request-link').value='';
+    try{
+      const result=await api('/api/credential-requests','POST',{clientEmail:$('request-client-email').value.trim(),recipientEmail:$('request-recipient-email').value.trim(),title:$('request-title').value.trim(),days:Number($('request-days').value)});
+      assertActive(ticket);showCredentialLink(result);
+      $('credential-request-form').reset();document.dispatchEvent(new Event('datensis:recipient-clear'));
+      await loadCredentialRequests(false,ticket);
+    }catch(e){if(guard.active(ticket))$('request-status').textContent=e.message;}finally{btn.disabled=false;}
+  });
   function shareCard(title,description){
     const card=document.createElement('article');card.className='ds-account-share-card';
     const h=document.createElement('strong');h.textContent=title;

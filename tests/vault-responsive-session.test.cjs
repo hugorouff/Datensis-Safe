@@ -32,14 +32,15 @@ test('write security compares immutable account ids even when email address chan
   const calls=[];
   const ctx={
     $:()=>({dataset:{accountId:'a111',accountEmail:'old@example.com'}}),
-    fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'a111',accountEmail:'new@example.com'}:{ok:true}};},
+    fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'a111',accountEmail:'new@example.com'}:{ok:true}};},
     String,JSON,Error,
   };
+  vm.runInNewContext(fs.readFileSync('public/assets/json-response.js','utf8'),ctx);
   vm.runInNewContext(snippet+'\nthis.api=api;',ctx);
   await ctx.api('/api/vault/entries/foo','PUT',{payload:'encrypted'});
   assert.equal(calls.length,2);
   assert.equal(calls[1].opts.headers['X-CSRF-Token'],'FRESH');
-  ctx.fetch=async(url)=>({ok:true,json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'another-account'}:{ok:true}});
+  ctx.fetch=async(url)=>({ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'another-account'}:{ok:true}});
   await assert.rejects(ctx.api('/api/vault/entries/foo','PUT',{}),/session ne correspond plus/);
 });
 test('responsive layout has two-column toolbar and single-column vault on tablets',()=>{

@@ -34,6 +34,7 @@ security:
                 interval: '15 minutes'
 
     access_control:
+        - { path: ^/invitation(?:/|$), roles: PUBLIC_ACCESS }
         - { path: ^/contribute/, roles: PUBLIC_ACCESS }
         - { path: ^/s/, roles: PUBLIC_ACCESS }
         - { path: ^/api/send-public/, roles: PUBLIC_ACCESS }

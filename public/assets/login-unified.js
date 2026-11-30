@@ -42,15 +42,15 @@
     loadScript('/assets/account-sharing.js?v=20261029-sharefix1',()=>
       loadScript('/assets/actions-tools.js?v=20261029-sharefix1',()=>
         loadScript('/assets/vault-session-guard.js?v=20261029-sharefix1',()=>
-          loadScript('/assets/vault.js?v=20261125-vault-refresh',()=>
-            loadScript('/assets/recipient-search.js?v=20261029-sharefix1')))));
+          loadScript('/assets/vault.js?v=20261130-invitations',()=>
+            loadScript('/assets/recipient-search.js?v=20261130-invitations')))));
 
   }
   async function sendCode(){
     const button=document.getElementById('login-otp-resend');button.disabled=true;error.hidden=true;
     try{
       const response=await fetch('/2fa/send',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:'{}'});
-      const data=await response.json();if(!response.ok)throw Error(data.error||'Envoi impossible.');
+      const data=await globalThis.DatensisReadJson(response);if(!response.ok)throw Error(data.error||'Envoi impossible.');
       document.getElementById('login-mail-status').textContent=data.message||'Code envoyé.';
     }catch(e){error.textContent=e.message;error.hidden=false;}finally{button.disabled=false;}
   }
@@ -60,7 +60,7 @@
   async function ensureFreshLogin() {
     const r=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
     if(!r.ok)throw Error('Impossible de vérifier la session actuelle. Rechargez la page.');
-    const status=await r.json();
+    const status=await globalThis.DatensisReadJson(r);
     if(!status.authenticated)return;
     if(!status.logoutCsrf)throw Error('Impossible de fermer l’ancienne session.');
     const result=await fetch('/logout',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'follow',
@@ -136,7 +136,7 @@
     e.preventDefault();error.hidden=true;
     try{
       const response=await fetch('/2fa/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:JSON.stringify({code:document.getElementById('login-otp').value.trim()}),cache:'no-store'});
-      const data=await response.json();if(!response.ok)throw Error(data.error||'Code invalide.');
+      const data=await globalThis.DatensisReadJson(response);if(!response.ok)throw Error(data.error||'Code invalide.');
       // Une fois la 2FA validee, le serveur choisit la destination selon le role.
       const destination=await fetch('/',{credentials:'same-origin',cache:'no-store'});
       if(new URL(destination.url).pathname==='/admin'){

@@ -43,7 +43,7 @@ test('une ancienne session est fermee et les jetons renouveles avant connexion n
     DOMParser:class {parseFromString(){return {querySelector(selector){return selector.includes('_csrf_token')?{value:'fresh-login-csrf'}:null;}};}},
     fetch:async(url,opts={})=>{
       calls.push([url,opts.method||'GET']);
-      if(url==='/auth/session')return {ok:true,json:async()=>({authenticated:priorSession,logoutCsrf:'logout-valid'})};
+      if(url==='/auth/session')return {ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>({authenticated:priorSession,logoutCsrf:'logout-valid'})};
       if(url==='/logout'){
         assert.equal(opts.method,'POST');
         assert.equal(opts.body.get('_csrf_token'),'logout-valid');
@@ -59,6 +59,7 @@ test('une ancienne session est fermee et les jetons renouveles avant connexion n
       throw Error('Unexpected '+url);
     }
   };
+  vm.runInNewContext(read('public/assets/json-response.js'),ctx);
   vm.runInNewContext(script,ctx);
   await handlers.submit({preventDefault(){}});
   assert.equal(logoutCount,1);assert.equal(loginCount,1);

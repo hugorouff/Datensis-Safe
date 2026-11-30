@@ -86,6 +86,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getAdminPasswordHash(): ?string { return $this->adminPasswordHash; }
     public function setAdminPasswordHash(string $hash): void { $this->adminPasswordHash = $hash; }
+    public function markInvitedClient(): void { $this->roles = array_values(array_unique([...$this->roles, 'ROLE_INVITED_CLIENT'])); }
+    public function isInvitedClient(): bool { return in_array('ROLE_INVITED_CLIENT', $this->roles, true); }
     public function grantAdmin(): void { $this->roles = array_values(array_unique([...$this->roles, 'ROLE_ADMIN'])); }
     public function revokeAdmin(): void { $this->roles = array_values(array_diff($this->roles, ['ROLE_ADMIN'])); }
     public function setEmail(string $email): void { $this->email = strtolower(trim($email)); }
