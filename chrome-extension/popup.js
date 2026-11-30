@@ -11,7 +11,7 @@
   const fields = ['username','password','url','loginUrls','cardHolder','cardNumber','expiry','cvv','firstName','lastName','email','phone','address','publicKey','privateKey','notes','folder'];
   const typeNames = {login:'Identifiant',note:'Note',card:'Carte',identity:'Identité',ssh:'Clé SSH'};
   const icons = {login:'◆',note:'▤',card:'▣',identity:'◎',ssh:'⌘'};
-  const state = {origin:SAFE_ORIGIN,token:null,trustedDevice:null,expiresAt:0,key:null,items:[],receivedItems:[],sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
+  const state = {origin:SAFE_ORIGIN,token:null,trustedDevice:null,expiresAt:0,key:null,items:[],receivedItems:[],shareStatus:'',sends:[],selected:null,editing:null,tab:'vault',showSecret:false,siteOnly:false,siteOrigin:null};
   let popupScreen = 'login';
   let popupGeneration=0;
   const popupActive=ticket=>ticket===popupGeneration;
@@ -151,15 +151,18 @@
     return JSON.parse(dec.decode(value));
   }
   async function decodeReceivedShares(data,key,items){
-    if(!data.sharingPrivateKey||!Array.isArray(data.receivedShares)||!data.receivedShares.length)return [];
     const received=[];
+    if(!Array.isArray(data.receivedShares))return {items:received,status:'Le serveur ne fournit pas les partages. Vérifiez sa mise à jour.'};
+    if(!data.receivedShares.length)return {items:received,status:'Aucun partage accepté. Vérifiez les demandes sur le site Datensis Safe.'};
+    if(!data.sharingPrivateKey)return {items:received,status:'Clé de partage indisponible. Ouvrez votre coffre sur le site.'};
+    let failed=0;
     try{
       const privateKey=await globalThis.DatensisAccountSharing.privateKey(data.sharingPrivateKey,key,decrypt);
       for(const row of data.receivedShares){
-        if(!row.encryptedBundle)continue;
+        if(!row.encryptedBundle){failed++;continue;}
         try{
           const bundle=await globalThis.DatensisAccountSharing.open(row.encryptedBundle,privateKey);
-          if(!Array.isArray(bundle.entries))continue;
+          if(!Array.isArray(bundle.entries)){failed++;continue;}
           const mapping=items.find(x=>x.value.type==='shareTarget'&&x.value.shareId===row.id&&!x.value.deletedAt)?.value;
           for(const [i,entry] of bundle.entries.slice(0,100).entries()){
             if(!entry||typeof entry.name!=='string'||typeof entry.password!=='string')continue;
@@ -167,10 +170,10 @@
             received.push({id:'shared:'+row.id+':'+i,shared:true,source:row.ownerEmail,updatedAt:row.updatedAt,
               value:{type:'login',name:entry.name,username:String(entry.username||''),password:entry.password,url:String(entry.url||''),folder}});
           }
-        }catch{ /* Un partage illisible ne bloque pas le coffre personnel. */ }
+        }catch{failed++;}
       }
-    }catch{ /* Une cle de partage illisible ne bloque pas le coffre personnel. */ }
-    return received;
+    }catch{return {items:[],status:'Impossible de déchiffrer la clé de partage. Vérifiez le coffre sur le site.'};}
+    return {items:received,status:received.length+' accès reçu(s)'+(failed?' — '+failed+' partage(s) indisponible(s).':'')};
   }
   function clearReceivedShares(){
     state.receivedItems=[];
@@ -201,7 +204,7 @@
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
     const received=await decodeReceivedShares(data,key,items);
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
-    state.key=key;state.items=items;state.receivedItems=received;state.selected=null;state.editing=null;
+    state.key=key;state.items=items;state.receivedItems=received.items;state.shareStatus=received.status;state.selected=null;state.editing=null;
     lastActivityAt=Date.now();
     armInactivityWatchdog();
   }
@@ -249,7 +252,7 @@
       $('login-password').value='';
       try{await loadSends();}catch(err){console.warn('Chargement des Sends impossible :',err.message);}
       if(!popupActive(ticket))return;
-      state.siteOnly=siteMatches().length>0;screen('unlocked');switchTab('vault');renderList();
+      state.siteOnly=false;screen('unlocked');switchTab('vault');renderList();
       // Si la page etait deja ouverte avant le de-verrouillage du panneau.
       probeActiveSite().catch(()=>{});
       consumePendingCredentialDraft().catch(()=>{});
@@ -267,7 +270,7 @@
     popupGeneration++;
     const token=state.token,origin=state.origin;
     lastVaultSyncAt=0;
-    state.token=null;state.trustedDevice=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
+    state.token=null;state.trustedDevice=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.shareStatus='';state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
     clearLoginOtp();$('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
     $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistré…',''));
@@ -367,9 +370,9 @@
       if(!popupActive(ticket) || state.key!==key || revision!==vaultRevision)return;
       const received=await decodeReceivedShares(result,key,items);
       if(!popupActive(ticket)||state.key!==key||revision!==vaultRevision)return;
-      clearReceivedShares();state.items=items;state.receivedItems=received;
+      clearReceivedShares();state.items=items;state.receivedItems=received.items;state.shareStatus=received.status;
       if(state.tab==='vault')renderList();
-    }catch(err){if(popupActive(ticket)&&state.key===key){clearReceivedShares();if(state.tab==='vault')renderList();}console.warn('Synchronisation des fiches indisponible :',err.message);}
+    }catch(err){if(popupActive(ticket)&&state.key===key){clearReceivedShares();state.shareStatus='Synchronisation des partages indisponible. Reconnectez-vous si nécessaire.';if(state.tab==='vault')renderList();}console.warn('Synchronisation des fiches indisponible :',err.message);}
   }
   // Remplissage automatique sous controle du panneau, jamais du service worker.
   // Pas de stockage de cle ou mot de passe, et aucun envoi sans correspondance exacte.
@@ -465,7 +468,8 @@
       if(['folder','shareTarget'].includes(v.type))return false;
       if(filter==='trash'?!deleted:deleted)return false;
       if(filter==='favorite'&&!v.favorite)return false;
-      if(filter!=='all'&&filter!=='favorite'&&filter!=='trash'&&v.type!==filter)return false;
+      if(filter==='shared'&&!item.shared)return false;
+      if(filter!=='all'&&filter!=='favorite'&&filter!=='trash'&&filter!=='shared'&&v.type!==filter)return false;
       if(state.siteOnly&&!matchHost(v))return false;
       return !query||[v.name,v.username,v.notes].some(s=>String(s??'').toLocaleLowerCase('fr').includes(query));
     });
@@ -475,6 +479,7 @@
     const list=$('item-list');list.replaceChildren();
     updateSiteSuggestions();
     const entries=visibleItems();
+    $('share-status').textContent=state.shareStatus;
     $('list-count').textContent=entries.length+' élément(s)'+(state.siteOnly?' pour le site ouvert':'');
     if(!entries.length){const p=document.createElement('p');p.className='empty';p.textContent='Aucun élément correspondant.';list.append(p);return;}
     for(const item of entries){
@@ -911,7 +916,7 @@
     const origin=await activeSiteOrigin();
     if(state.siteOrigin!==origin){
       state.siteOrigin=origin;
-      state.siteOnly=siteMatches().length>0;
+      state.siteOnly=false;
       if(state.key && state.tab==='vault')renderList();
     }
     // Retenter apres navigation ou chargement d'un formulaire dynamique.

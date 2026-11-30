@@ -39,9 +39,10 @@
     <section id="tab-vault" class="panel">
       <div id="list-area">
         <div class="search-row"><input id="search" type="search" placeholder="Rechercher un identifiant..." autocomplete="off" aria-label="Rechercher"><button id="add" class="small-primary" type="button" title="Nouvel élément">＋</button></div>
-        <div class="filter-row"><select id="filter" aria-label="Filtrer les éléments"><option value="all">Tous les éléments</option><option value="login">Identifiants</option><option value="note">Notes</option><option value="card">Cartes</option><option value="identity">Identités</option><option value="ssh">Clés SSH</option><option value="favorite">Favoris</option><option value="trash">Corbeille</option></select><button id="matched" class="outline slim" type="button" title="Identifiants liés au site ouvert">Site actif</button></div>
+        <div class="filter-row"><select id="filter" aria-label="Filtrer les éléments"><option value="all">Tous les éléments</option><option value="login">Identifiants</option><option value="shared">Accès reçus</option><option value="note">Notes</option><option value="card">Cartes</option><option value="identity">Identités</option><option value="ssh">Clés SSH</option><option value="favorite">Favoris</option><option value="trash">Corbeille</option></select><button id="matched" class="outline slim" type="button" title="Identifiants liés au site ouvert">Site actif</button></div>
         <div id="site-suggestions" class="site-suggestions" hidden><strong id="site-suggestions-title">Identifiants de ce site — remplissage automatique actif si un seul compte correspond</strong><p id="site-suggestions-status" class="hint"></p><button id="site-permission" type="button" class="outline slim" hidden>Autoriser ce site pour le remplissage automatique</button></div>
         <p id="list-count" class="tiny"></p>
+        <p id="share-status" class="tiny" role="status"></p>
         <div id="item-list" class="item-list" aria-live="polite"></div>
       </div>
       <section id="detail-area" hidden aria-label="Détail de l'élément">
