@@ -208,15 +208,22 @@
     lastActivityAt=Date.now();
     armInactivityWatchdog();
   }
-  let otpChallenge=null, otpIdentity=null;
-  function clearLoginOtp(){otpChallenge=null;otpIdentity=null;$('login-otp').value='';$('login-otp-wrap').hidden=true;$('login-otp').required=false;}
-  $('login-otp-resend').onclick=()=>{clearLoginOtp();$('login-password').focus();message('Ressaisissez votre mot de passe puis connectez-vous pour recevoir un nouveau code.');};
-  async function login(e){
-    e.preventDefault();message();
-    const password=$('login-password').value, email=$('login-email').value.trim();
+  let otpChallenge=null, otpIdentity=null, otpPassword=null, otpExpires=0, otpTimer=null, otpEmail=null;
+  function clearLoginOtp(){
+    clearTimeout(otpTimer);otpTimer=null;otpChallenge=null;otpIdentity=null;otpPassword=null;otpEmail=null;otpExpires=0;
+    $('login-otp').value='';$('login-otp-wrap').hidden=true;$('login-otp').required=false;
+    $('login-credentials').hidden=false;$('login-email').disabled=false;$('login-password').disabled=false;
+    $('login-submit').textContent='Se connecter et déverrouiller';
+  }
+  $('login-otp-cancel').onclick=()=>{lock();$('login-password').focus();};
+  $('login-otp-resend').onclick=()=>{if(!otpPassword)return;login(null,true);};
+  async function login(e,resend=false){
+    e?.preventDefault();if($('login-submit').disabled)return;message();
+    if(otpChallenge && Date.now()>=otpExpires){clearLoginOtp();return message('Code expiré. Reconnectez-vous pour votre sécurité.',true);}
+    const password=otpPassword||$('login-password').value, email=otpEmail||$('login-email').value.trim();
     if(!email||!password)return message('Adresse et mot de passe requis.',true);
     const ticket=popupGeneration;
-    const button=$('login-submit');button.disabled=true;
+    const button=$('login-submit');button.disabled=true;$('login-otp-resend').disabled=true;
     message('Connexion à '+state.origin+'…');
     try{
       if(!await permissionFor(state.origin,false))throw Error('Le serveur Datensis Safe n’est pas autorisé par Edge. Vérifiez les permissions de l’extension.');
@@ -228,14 +235,17 @@
       const saved=await chrome.storage.local.get(storageKey);
       if(!popupActive(ticket))return;
       const payload={email,password,trustedDevice:saved[storageKey]||null};
-      if(otpChallenge){payload.challenge=otpChallenge;payload.otp=$('login-otp').value.trim();}
+      if(otpChallenge&&!resend){payload.challenge=otpChallenge;payload.otp=$('login-otp').value.trim();}
       const result=await fetchApi('/session','POST',payload,false);
       if(result.otpRequired){
         if(!popupActive(ticket))return;
-        otpChallenge=result.challenge;otpIdentity=identity;
-        $('login-otp-wrap').hidden=false;$('login-otp').required=true;
-        message('Code envoyé par e-mail. Ressaisissez votre mot de passe et le code reçu.');
-        $('login-password').focus();return;
+        otpChallenge=result.challenge;otpIdentity=identity;otpPassword=password;otpEmail=email;otpExpires=Date.now()+300000;
+        clearTimeout(otpTimer);otpTimer=setTimeout(()=>{clearLoginOtp();message('Code expiré. Reconnectez-vous pour votre sécurité.',true);},300000);
+        $('login-credentials').hidden=true;$('login-email').disabled=true;$('login-password').disabled=true;
+        $('login-otp-wrap').hidden=false;$('login-otp').required=true;$('login-otp').value='';
+        button.textContent='Valider le code';
+        message('Mot de passe vérifié. Saisissez uniquement le code reçu par e-mail.');
+        $('login-otp').focus();return;
       }
       if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
       if(typeof result.token!=='string'||result.token.length!==43||
@@ -256,8 +266,8 @@
       // Si la page etait deja ouverte avant le de-verrouillage du panneau.
       probeActiveSite().catch(()=>{});
       consumePendingCredentialDraft().catch(()=>{});
-    }catch(err){message(err.message,true);}
-    finally{button.disabled=false;$('login-password').value='';}
+    }catch(err){message(err.message,true);if(otpChallenge)$('login-otp').focus();else $('login-password').focus();}
+    finally{button.disabled=false;$('login-otp-resend').disabled=false;$('login-password').value='';}
   }
   async function revoke(){
     if(!state.token)return;

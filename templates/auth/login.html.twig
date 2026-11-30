@@ -13,8 +13,8 @@
         <div class="auth-card">
             <div class="mobile-brand"><span class="datensis-mark" aria-hidden="true"></span> Datensis Safe</div>
             <div class="eyebrow">Bienvenue</div>
-            <h2>Se connecter à Datensis Safe</h2>
-            <p class="muted">Un seul mot de passe. Les administrateurs accèdent directement à la gestion ; les autres utilisateurs ouvrent leur coffre personnel.</p>
+            <h2 id="login-heading">Se connecter à Datensis Safe</h2>
+            <p id="login-description" class="muted">Un seul mot de passe. Les administrateurs accèdent directement à la gestion ; les autres utilisateurs ouvrent leur coffre personnel.</p>
             {% if error %}<div class="inline-error" id="login-server-error">{% if error.messageKey starts with 'Cinq tentatives incorrectes.' or error.messageKey starts with 'Trop de tentatives. Connexion temporairement' %}{{ error.messageKey }}{% else %}Identifiants invalides ou tentative limitée. Réessayez.{% endif %}</div>{% endif %}
             <form id="login-form" action="{{ path('app_login') }}" method="post" class="form-stack" autocomplete="off">
                 <label>Adresse e-mail<input name="_username" value="{{ last_username }}" type="email" required autocomplete="off" autofocus></label>
@@ -24,9 +24,9 @@
             </form>
             {# La 2FA Brevo reste codee. Elle n'apparait que lorsque le drapeau est reactive. #}
             {% if vault_2fa_enabled %}
-            <div id="login-twofactor" hidden><p class="muted" id="login-mail-status" role="status"></p>
+            <div id="login-twofactor" class="ds-otp" hidden><div class="ds-otp-mark" aria-hidden="true">&#9993;</div><p class="ds-otp-verified">Mot de passe vérifié</p><p class="muted" id="login-mail-status" role="status"></p>
                 <p class="muted">Saisissez le code reçu par e-mail. Ce navigateur sera reconnu pendant 14 jours. Ne faites pas confiance à un poste partagé.</p>
-                <form id="login-otp-form" class="form-stack" autocomplete="off"><label>Code 2FA<input id="login-otp" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}" required></label><button type="submit" class="btn btn-primary btn-full">Valider la connexion</button></form><button type="button" class="btn btn-full" id="login-otp-resend">Renvoyer un code</button>
+                <form id="login-otp-form" class="form-stack" autocomplete="off"><label>Code 2FA<input class="ds-otp-input" id="login-otp" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}" required></label><button type="submit" class="btn btn-primary btn-full">Valider la connexion</button></form><button type="button" class="btn btn-full" id="login-otp-resend">Renvoyer un code</button>
             </div>
             {% endif %}
             <p id="login-js-error" class="inline-error" role="alert" hidden></p>
@@ -47,4 +47,5 @@
 </div>
 {% endblock %}
 
-{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261130-brevo2fa"></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('assets/datensis-otp.css') }}">{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/login-unified.js') }}?v=20261130-otp-ui"></script>{% endblock %}

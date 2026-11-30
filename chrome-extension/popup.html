@@ -14,19 +14,19 @@
   <section id="login-screen" aria-label="Connexion au coffre">
     <div class="intro"><strong>Votre coffre, dans le panneau d’outils.</strong><span>Connectez-vous pour retrouver vos identifiants sans quitter l'onglet.</span></div>
     <form id="login-form" autocomplete="off">
-      <label for="login-email">Adresse e-mail</label>
+      <div id="login-credentials"><label for="login-email">Adresse e-mail</label>
       <input id="login-email" type="email" autocomplete="off" maxlength="180" required placeholder="vous@entreprise.fr">
       <label for="login-password">Mot de passe principal</label>
-      <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du coffre">
-      <div id="login-otp-wrap" hidden>
+      <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du coffre"></div>
+      <div id="login-otp-wrap" hidden><p><strong>Mot de passe vérifié</strong></p><p class="hint">Saisissez uniquement le code reçu par e-mail.</p>
         <label for="login-otp">Code reçu par e-mail</label>
-        <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000">
-        <button id="login-otp-resend" type="button">Demander un nouveau code</button>
+        <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" style="font-size:24px;text-align:center;letter-spacing:5px">
+        <button id="login-otp-resend" type="button">Demander un nouveau code</button><button id="login-otp-cancel" type="button">Annuler</button>
       </div>
       <button id="login-submit" class="primary block" type="submit">Se connecter et déverrouiller</button>
     </form>
     <p id="login-message" class="message" role="status" aria-live="polite"></p>
-    <p class="hint">La clé de chiffrement reste uniquement en mémoire. Le panneau se verrouille à sa fermeture. Le verrouillage après inactivité est désactivé par défaut (« Jamais »). La 2FA reste désactivée dans la version de développement.</p>
+    <p class="hint">La clé de chiffrement reste uniquement en mémoire. Le panneau se verrouille à sa fermeture. Le verrouillage après inactivité est désactivé par défaut (« Jamais »).</p>
   </section>
 
   <div id="unlocked-screen" hidden>

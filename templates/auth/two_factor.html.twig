@@ -7,11 +7,11 @@
     <p>Un code temporaire protège votre compte. Aucun logiciel d'authentification n'est nécessaire.</p></section>
   <section class="auth-panel"><div class="auth-card">
     <div class="eyebrow">VÉRIFICATION PAR E-MAIL · BREVO</div>
-    <h2>Vérifier mon identité</h2>
+    <div class="ds-otp-mark" aria-hidden="true">&#9993;</div><p class="ds-otp-verified">Mot de passe vérifié</p><h2>Vérifier mon identité</h2>
     <p class="muted">Un code à 6 chiffres sera envoyé à <strong>{{ email }}</strong>. Il expire après 5 minutes. Après validation, ce navigateur sera reconnu pendant 14 jours.</p>
     <p id="otp-send-status" class="muted" role="status">Envoi en cours…</p>
     <form id="otp-page-form" class="form-stack">
-      <label>Code reçu par e-mail<input id="otp-page-code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus placeholder="000000"></label>
+      <label>Code reçu par e-mail<input class="ds-otp-input" id="otp-page-code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus placeholder="000000"></label>
       <button class="btn btn-primary btn-full">Vérifier et continuer</button>
     </form>
     <button type="button" id="otp-page-resend" class="btn btn-full">Renvoyer un code</button>
@@ -20,5 +20,5 @@
   </div></section>
 </div>
 {% endblock %}
-{% block head %}<meta name="twofa-csrf" content="{{ csrf_token('2fa') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('assets/datensis-otp.css') }}"><meta name="twofa-csrf" content="{{ csrf_token('2fa') }}">{% endblock %}
 {% block scripts %}<script defer src="{{ asset('assets/otp-page.js') }}?v=20261130-brevo2fa"></script>{% endblock %}

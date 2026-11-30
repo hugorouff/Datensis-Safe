@@ -4,10 +4,10 @@
   const form=document.getElementById('login-form');if(!form)return;
   const error=document.getElementById('login-js-error');
   let master=null, otpToken=null, loginGeneration=0;
-  let pending=false;
+  let pending=false, awaitingOtp=false, otpDeadline=0, otpBusy=false;
   const isVisible = ticket => ticket===loginGeneration && !document.hidden;
-  const cancelBootstrap=()=>{loginGeneration++;master=null;delete window.__vaultBootstrapPassword;};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelBootstrap();});
+  const cancelBootstrap=()=>{loginGeneration++;awaitingOtp=false;otpDeadline=0;master=null;delete window.__vaultBootstrapPassword;};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && !awaitingOtp)cancelBootstrap();});
   window.addEventListener('pagehide',cancelBootstrap);
   // Une page de connexion revenue du cache d'historique doit etre revalidee.
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
@@ -48,6 +48,7 @@
   }
   async function sendCode(){
     const button=document.getElementById('login-otp-resend');button.disabled=true;error.hidden=true;
+    document.getElementById('login-mail-status').textContent='Envoi du code en cours…';
     try{
       const response=await fetch('/2fa/send',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:'{}'});
       if(response.status===401||response.redirected){location.replace('/login');throw Error('Reconnectez-vous pour continuer.');}
@@ -101,7 +102,12 @@
       const page=new DOMParser().parseFromString(html,'text/html');
       otpToken=page.querySelector('meta[name="twofa-csrf"]')?.content;
       if(!otpToken)throw Error('Jeton 2FA manquant.');
+      awaitingOtp=true;otpDeadline=Date.now()+300000;
+      setTimeout(()=>{if(awaitingOtp && Date.now()>=otpDeadline){cancelBootstrap();location.replace('/2fa');}},300000);
       form.hidden=true;
+      document.getElementById('login-heading').textContent='Vérifiez votre identité';
+      document.getElementById('login-description').hidden=true;
+      document.querySelectorAll('.auth-bottom,.auth-hint,#login-server-error').forEach(node=>node.hidden=true);
       const block=document.getElementById('login-twofactor');block.hidden=false;
       document.getElementById('login-otp').focus();
       await sendCode();
@@ -128,6 +134,7 @@
       const lockError=document.getElementById('lock-error');
       const target=document.contains(error)?error:lockError;
       if(target){target.textContent=e.message;target.hidden=false;}
+      if(!form.hidden)form.elements['_password'].focus();
     }finally{
       pending=false;
       form.elements['_password'].value='';
@@ -136,19 +143,23 @@
   });
   document.getElementById('login-otp-form')?.addEventListener('submit',async e=>{
     e.preventDefault();error.hidden=true;
+    if(otpBusy)return;otpBusy=true;
+    const button=e.target.querySelector('button[type=submit]');button.disabled=true;
     try{
       const response=await fetch('/2fa/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':otpToken},body:JSON.stringify({code:document.getElementById('login-otp').value.trim()}),cache:'no-store'});
       if(response.status===401||response.redirected){location.replace('/login');throw Error('Reconnectez-vous pour continuer.');}
       const data=await globalThis.DatensisReadJson(response);if(!response.ok)throw Error(data.error||'Code invalide.');
+      awaitingOtp=false;
       // Une fois la 2FA validee, le serveur choisit la destination selon le role.
       const destination=await fetch('/',{credentials:'same-origin',cache:'no-store'});
-      if(new URL(destination.url).pathname==='/admin'){
+      if(['/admin','/account/activate'].includes(new URL(destination.url).pathname)){
         master=null;
         delete window.__vaultBootstrapPassword;
-        location.replace('/admin');
+        location.replace(new URL(destination.url).pathname);
       }else{
         await openVault(loginGeneration);
       }
-    }catch(e){error.textContent=e.message;error.hidden=false;}
+    }catch(e){error.textContent=e.message;error.hidden=false;document.getElementById('login-otp')?.focus();}
+    finally{otpBusy=false;button.disabled=false;}
   });
 })();
