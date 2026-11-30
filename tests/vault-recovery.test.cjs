@@ -1,0 +1,76 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+const recovery=require('../public/assets/vault-recovery.js');
+const sharing=require('../public/assets/account-sharing.js');
+const subtle=crypto.subtle;
+const b64=b=>Buffer.from(b).toString('base64');
+const ctx=(id='test-account',salt=b64(crypto.getRandomValues(new Uint8Array(16))))=>({accountId:id,salt,kdfVersion:2});
+const key=()=>subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+const encrypt=async(value,k)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return {v:1,iv:b64(iv),data:b64(await subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(value))))};};
+const decrypt=async(payload,k)=>JSON.parse(new TextDecoder().decode(await subtle.decrypt({name:'AES-GCM',iv:Buffer.from(payload.iv,'base64')},k,Buffer.from(payload.data,'base64'))));
+
+test('envelope wraps exactly a 256-bit vault key; wrong code, account, salt or ciphertext fails',async()=>{
+  const code=recovery.generate(), context=ctx(), old=await key();
+  assert.match(code,/^DSRC1-[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(code,recovery.generate());
+  const envelope=await recovery.wrap(code,old,context);
+  assert.equal(Buffer.from(envelope.iv,'base64').length,12);
+  assert.equal(Buffer.from(envelope.data,'base64').length,48);
+  assert.deepEqual(Object.keys(envelope).sort(),['data','iv','v']);
+  assert.notEqual(envelope.data, b64(await subtle.exportKey('raw',old)));
+  const check=await encrypt('vault-ready-v1',old);
+  const restored=await recovery.unwrap(code,envelope,context);
+  assert.equal(restored.extractable,false);
+  assert.equal(await decrypt(check,restored),'vault-ready-v1');
+  await assert.rejects(recovery.unwrap(recovery.generate(),envelope,context));
+  await assert.rejects(recovery.unwrap(code,envelope,{...context,accountId:'other-account'}));
+  await assert.rejects(recovery.unwrap(code,envelope,ctx(context.accountId)));
+  await assert.rejects(recovery.unwrap(code,envelope,{...context,kdfVersion:1}));
+  const corrupt=Buffer.from(envelope.data,'base64');corrupt[0]^=1;
+  await assert.rejects(recovery.unwrap(code,{...envelope,data:b64(corrupt)},context));
+  await assert.rejects(recovery.unwrap('invalid',envelope,context));
+});
+
+test('recovery and rekey preserve RSA identity, received shares, outgoing metadata, and current recovery code',async()=>{
+  const old=await key(), next=await key(), before=ctx(), after=ctx(before.accountId), code=recovery.generate();
+  const envelope=await recovery.wrap(code,old,before);
+  const identity=await sharing.createIdentity(old,encrypt);
+  const original={name:'Compte fictif',password:'fake-password'};
+  const received=await sharing.seal(original,identity.publicKey);
+  const outgoing=await encrypt({scope:'entry',target:'fake-entry'},old);
+  const restored=await recovery.unwrap(code,envelope,before);
+  const reencryptedPrivate=await encrypt(await decrypt(identity.encryptedPrivateKey,restored),next);
+  const reencryptedMetadata=await encrypt(await decrypt(outgoing,restored),next);
+  const newEnvelope=await recovery.wrap(code,next,after);
+  const recoveredAgain=await recovery.unwrap(code,newEnvelope,after);
+  const privateKey=await sharing.privateKey(reencryptedPrivate,recoveredAgain,decrypt);
+  assert.deepEqual(await sharing.open(received,privateKey),original);
+  assert.deepEqual(await decrypt(reencryptedMetadata,recoveredAgain),{scope:'entry',target:'fake-entry'});
+  assert.deepEqual(await decrypt(reencryptedPrivate,recoveredAgain),await decrypt(identity.encryptedPrivateKey,old));
+  const rotatedCode=recovery.generate(),rotatedEnvelope=await recovery.wrap(rotatedCode,next,after);
+  await assert.rejects(recovery.unwrap(code,rotatedEnvelope,after));
+  assert.deepEqual(await sharing.open(received,await sharing.privateKey(reencryptedPrivate,await recovery.unwrap(rotatedCode,rotatedEnvelope,after),decrypt)),original);
+});
+
+test('browser and server integration use encrypted envelopes, revision checks and non-destructive migration',()=>{
+  const read=p=>fs.readFileSync(p,'utf8');
+  const js=read('public/assets/vault.js'),login=read('public/assets/login-unified.js'),twig=read('templates/vault/index.html.twig'),api=read('src/Controller/VaultApiController.php');
+  assert.ok(login.indexOf('/assets/vault-recovery.js')<login.indexOf('/assets/vault.js'));
+  assert.ok(twig.indexOf('assets/vault-recovery.js')<twig.indexOf('assets/vault.js'));
+  for(const name of ['unlock-recovery-toggle','recovery-generate-form','recovery-code','recovery-download','recovery-confirmation','recovery-activate'])assert.ok(twig.includes(`id="${name}"`));
+  assert.ok(js.includes("{revision:pending.revision,envelope:pending.envelope},pending.ticket"));
+  assert.ok(js.includes("previousSharingPrivateKey:snapshot.sharingPrivateKey"));
+  assert.ok(js.includes("convert(snapshot.outgoingShareMetadata||[],'ownerMetadata')"));
+  assert.ok(js.includes("clearPendingRecovery();\n    if(state.initial?.initialized)"));
+  assert.ok(api.includes("['vault_share','owner_metadata','ownerMetadata',$outgoingShares,30000]"));
+  assert.ok(api.includes('vault_check=:oldCheck'));
+  assert.ok(api.includes("AND '.$column.'=:previous"));
+  assert.ok(!/UPDATE vault_share SET encrypted_bundle/.test(api));
+  assert.ok(!/SET sharing_public_key/.test(api));
+  const migration=read('migrations/Version20261130120000.php');
+  assert.ok(migration.includes('ALTER TABLE vault_user ADD COLUMN vault_recovery_envelope TEXT DEFAULT NULL'));
+  assert.ok(!/DROP TABLE|DELETE FROM|TRUNCATE/.test(migration));
+});

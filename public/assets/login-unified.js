@@ -42,8 +42,9 @@
     loadScript('/assets/account-sharing.js?v=20261029-sharefix1',()=>
       loadScript('/assets/actions-tools.js?v=20261029-sharefix1',()=>
         loadScript('/assets/vault-session-guard.js?v=20261029-sharefix1',()=>
-          loadScript('/assets/vault.js?v=20261130-invitations',()=>
-            loadScript('/assets/recipient-search.js?v=20261130-invitations')))));
+          loadScript('/assets/vault-recovery.js?v=20261130-recovery',()=>
+            loadScript('/assets/vault.js?v=20261130-recovery',()=>
+              loadScript('/assets/recipient-search.js?v=20261130-invitations'))))));
 
   }
   async function sendCode(){
