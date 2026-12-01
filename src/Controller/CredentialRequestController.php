@@ -12,6 +12,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\{JsonResponse, Request, Response};
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
@@ -112,10 +113,32 @@ final class CredentialRequestController extends AbstractController
     private function deliver(CredentialRequest $i,string $url,MailerInterface $mailer): string
     {
         if (!str_starts_with($this->mailerDsn,'brevo+api://') || !filter_var($this->from,FILTER_VALIDATE_EMAIL) || str_ends_with($this->from,'.invalid')) return 'manual';
+        // Local development links may be copied manually, never sent by mail.
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || in_array(strtolower((string) parse_url($url, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)) return 'failed';
         try {
             $sender=$i->sender->getEmail(); $recipient=$i->recipient->getEmail(); $expiry=$i->expiresAt->format('d/m/Y H:i').' UTC';
-            $mailer->send((new Email())->from($this->from)->to($i->clientEmail)->subject('Datensis Safe — Invitation à un partage sécurisé')
-                ->text("Une demande de partage a été créée par {$sender}.\nDestinataire des identifiants : {$recipient}.\nSi vous attendez cette demande, ouvrez ce lien : {$url}\nExpiration : {$expiry}.\nCréez un compte ou connectez-vous, puis choisissez les identifiants à partager. Vérifiez le destinataire avant de confirmer. Ne transmettez jamais votre mot de passe principal ni un code de vérification. Si cette demande est inattendue, ignorez-la."));
+            $email = (new Email())->from(new Address($this->from, 'Datensis Safe'))->to($i->clientEmail)->subject('Datensis Safe — Invitation à un partage sécurisé')
+                ->text("Une demande de partage a été créée par {$sender}.\nDestinataire des identifiants : {$recipient}.\nSi vous attendez cette demande, ouvrez ce lien : {$url}\nExpiration : {$expiry}.\nCréez un compte ou connectez-vous, puis choisissez les identifiants à partager. Vérifiez le destinataire avant de confirmer. Ne transmettez jamais votre mot de passe principal ni un code de vérification. Si cette demande est inattendue, ignorez-la.");
+            $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $safeSender = $escape($sender);
+            $safeRecipient = $escape($recipient);
+            $safeExpiry = $escape($expiry);
+            $safeUrl = $escape($url);
+            $email->html(<<<HTML
+<!doctype html><html lang="fr"><body style="margin:0;background:#f0f5f4;font-family:Arial,sans-serif;color:#173c42">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="20"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#00778b;color:#ffffff;padding:26px;font-size:24px;font-weight:bold">Datensis <span style="color:#bce8d4">Safe</span></td></tr>
+<tr><td style="padding:32px"><p style="font-size:12px;font-weight:bold;color:#00778b">PARTAGE SÉCURISÉ</p><h1 style="font-size:24px">Vous avez reçu une invitation</h1>
+<p>Une demande de partage d’identifiants a été créée. Connectez-vous ou créez un compte, puis choisissez les identifiants que vous souhaitez partager.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:#e8f4ef;border-radius:12px"><tr><td style="font-size:14px;overflow-wrap:anywhere"><strong>Demande envoyée par</strong><br>{$safeSender}<br><br><strong>Destinataire des identifiants</strong><br>{$safeRecipient}</td></tr></table>
+<p style="text-align:center;margin:28px 0"><a href="{$safeUrl}" style="display:inline-block;background:#00778b;color:#ffffff;padding:15px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir mon invitation</a></p>
+<p style="font-size:14px">Expiration : <strong>{$safeExpiry}</strong>.</p>
+<p style="font-size:12px;color:#52686c;overflow-wrap:anywhere;word-break:break-all">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><a href="{$safeUrl}" style="color:#00778b">{$safeUrl}</a></p>
+<p style="font-size:14px;color:#52686c">Vérifiez le destinataire avant de confirmer. Ne communiquez jamais votre mot de passe principal ni un code de vérification. Si cette invitation est inattendue, ignorez-la.</p></td></tr>
+<tr><td style="border-top:1px solid #dce8e5;padding:20px 32px;font-size:12px;color:#52686c">Datensis Safe · Message automatique de sécurité</td></tr></table></td></tr></table></body></html>
+HTML);
+            $mailer->send($email);
             // Mark only the token that was sent; a simultaneous regeneration must not be marked as delivered.
             $at=$this->now();
             $changed=$this->em->getConnection()->executeStatement('UPDATE vault_credential_request SET sent_at=:at WHERE id=:id AND token_hash=:hash', ['at'=>$at->format('Y-m-d H:i:s'),'id'=>$i->id,'hash'=>$i->tokenHash]);
