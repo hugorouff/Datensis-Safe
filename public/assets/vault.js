@@ -1143,17 +1143,28 @@
     const list=$('request-list');list.replaceChildren();
     const labels={open:'Disponible',completed:'Partage enregistré',revoked:'Annulée',expired:'Expirée ou indisponible'};
     for(const i of data.outgoing||[]){
-      const {card,actions}=shareCard(i.title,i.clientEmail+' → '+i.recipientEmail+' · '+(labels[i.status]||i.status)+' · expire le '+fmt(i.expiresAt)+(i.sentAt?' · Mail transmis':' · Lien manuel / envoi non confirmé'));
+      const {card,actions}=shareCard(i.title,i.clientEmail+' → '+i.recipientEmail+' · '+(labels[i.status]||i.status)+' · expire le '+fmt(i.expiresAt)+(i.sentAt?' · Mail transmis':' · Envoi non confirmé'));
       if(i.status==='open'){
-        actions.append(shareButton('Renvoyer / nouveau lien',async()=>{if(!confirm('Le lien précédent sera invalidé. Continuer ?'))return;const ticket=guard.ticket();const result=await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/renew','POST',{});assertActive(ticket);showCredentialLink(result);await loadCredentialRequests(false,ticket);}),shareButton('Annuler',async()=>{if(!confirm('Annuler cette invitation ?'))return;await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/revoke','POST',{});$('request-link').value='';$('request-link-result').hidden=true;await loadCredentialRequests();}));
+        actions.append(shareButton('Renvoyer le mail',async()=>{if(!confirm('Le lien précédent sera invalidé. Continuer ?'))return;const ticket=guard.ticket();const result=await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/renew','POST',{});assertActive(ticket);showCredentialLink(result);await loadCredentialRequests(false,ticket);}),shareButton('Annuler',async()=>{if(!confirm('Annuler cette invitation ?'))return;await api('/api/credential-requests/'+encodeURIComponent(i.id)+'/revoke','POST',{});$('request-link').value='';$('request-link-result').hidden=true;await loadCredentialRequests();}));
       }
       list.append(card);
     }
     $('request-status').textContent=(data.outgoing||[]).length?'':'Aucune demande envoyée.';
   }
   function showCredentialLink(result){
-    $('request-link').value=result.url;$('request-link-result').hidden=false;
-    $('request-delivery-status').textContent=result.delivery==='sent'?'Mail transmis au service de messagerie.':result.delivery==='failed'?'Envoi non confirmé. Copiez le lien et transmettez-le au client par un canal privé.':'Brevo non configuré : copiez le lien et transmettez-le au client par un canal privé.';
+    $('request-link').value='';$('request-link-result').hidden=true;
+    const sent=result.delivery==='sent';
+    const message=sent?'Invitation envoyée avec succès.':result.delivery==='manual'?'Envoi indisponible : vérifiez la configuration de la messagerie.':'Envoi du mail non confirmé. Réessayez depuis la liste des demandes.';
+    let notice=$('request-mail-toast');
+    if(!notice){
+      notice=document.createElement('div');notice.id='request-mail-toast';notice.className='toast';
+      document.body.append(notice);
+    }
+    notice.setAttribute('role',sent?'status':'alert');
+    notice.style.cssText='position:fixed;top:24px;bottom:auto;right:24px;max-width:calc(100vw - 48px);z-index:110;color:#fff;background:'+(sent?'#237a43':'#a52632');
+    notice.textContent=message;notice.hidden=false;
+    clearTimeout(showCredentialLink.timer);
+    showCredentialLink.timer=setTimeout(()=>{notice.hidden=true;},15000);
   }
   $('request-self').onclick=()=>{$('request-recipient-email').value=$('app-shell').dataset.accountEmail;document.dispatchEvent(new Event('datensis:recipient-clear'));};
   $('request-message-reset').onclick=()=>{$('request-message').value=$('request-message').defaultValue;};
@@ -1167,7 +1178,7 @@
       assertActive(ticket);showCredentialLink(result);
       $('credential-request-form').reset();document.dispatchEvent(new Event('datensis:recipient-clear'));
       await loadCredentialRequests(false,ticket);
-    }catch(e){if(guard.active(ticket))$('request-status').textContent=e.message;}finally{btn.disabled=false;}
+    }catch(e){if(guard.active(ticket)){$('request-status').textContent=e.message;showCredentialLink({delivery:'failed'});}}finally{btn.disabled=false;}
   });
   function shareCard(title,description){
     const card=document.createElement('article');card.className='ds-account-share-card';
