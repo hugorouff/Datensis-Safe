@@ -48,7 +48,7 @@ final class CredentialRequestController extends AbstractController
     }
     private function info(CredentialRequest $i): array
     {
-        return ['id'=>$i->id,'title'=>$i->title,'clientEmail'=>$i->clientEmail,'senderEmail'=>$i->sender->getEmail(), 'recipientEmail'=>$i->recipient->getEmail(),
+        return ['id'=>$i->id,'title'=>$i->title,'message'=>$i->invitationMessage(),'subscriptionNotice'=>CredentialRequest::SUBSCRIPTION_NOTICE,'clientEmail'=>$i->clientEmail,'senderEmail'=>$i->sender->getEmail(), 'recipientEmail'=>$i->recipient->getEmail(),
             'expiresAt'=>$i->expiresAt->format(DATE_ATOM),'sentAt'=>$i->sentAt?->format(DATE_ATOM),
             'status'=>$i->completedAt?'completed':($i->revokedAt?'revoked':($i->usable()?'open':'expired'))];
     }
@@ -89,14 +89,18 @@ final class CredentialRequestController extends AbstractController
         if ($user->isInvitedClient()) return $this->json(['error'=>'Les clients invités ne peuvent pas créer de nouvelles invitations.'],403);
         if (!$this->secure($r) || !$this->csrf($r)) return $this->json(['error'=>'HTTPS et CSRF valides obligatoires.'],403);
         if (!$limiter->create($user->getId())->consume(1)->isAccepted()) return $this->json(['error'=>'Trop de demandes. Réessayez plus tard.'],429);
-        if (strlen($r->getContent()) > 8192) return $this->json(['error'=>'Demande trop volumineuse.'],413);
+        if (strlen($r->getContent()) > 32768) return $this->json(['error'=>'Demande trop volumineuse.'],413);
         $b = json_decode($r->getContent(),true);
         if (!is_array($b)) return $this->json(['error'=>'JSON invalide.'],400);
         $client = strtolower(trim(is_string($b['clientEmail']??null)?$b['clientEmail']:''));
         $recipient = strtolower(trim(is_string($b['recipientEmail']??null)?$b['recipientEmail']:''));
         $title = trim(is_string($b['title']??null)?$b['title']:'');
         $days = $b['days']??7;
-        if (!filter_var($client,FILTER_VALIDATE_EMAIL)||strlen($client)>180||!filter_var($recipient,FILTER_VALIDATE_EMAIL)||strlen($recipient)>180||$client===$recipient||$title===''||strlen($title)>200||!in_array($days,[1,7,30],true)) return $this->json(['error'=>'Vérifiez les adresses, le titre et la durée. Le destinataire doit être différent du client.'],422);
+        $message = $b['message'] ?? CredentialRequest::DEFAULT_MESSAGE;
+        if (!is_string($message) || !preg_match('//u', $message) || strlen($message)>6000 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $message)) return $this->json(['error'=>'Message invalide ou trop long.'],422);
+        $message = trim($message);
+        if ($message === '' || preg_match_all('/./us', $message) > 1500) return $this->json(['error'=>'Le message doit contenir entre 1 et 1500 caractères.'],422);
+        if (!filter_var($client,FILTER_VALIDATE_EMAIL)||strlen($client)>180||!filter_var($recipient,FILTER_VALIDATE_EMAIL)||strlen($recipient)>180||$client===$recipient||$title===''||strlen($title)>200||!in_array($days,[1,7,14,30],true)) return $this->json(['error'=>'Vérifiez les adresses, le titre et la durée. Le destinataire doit être différent du client.'],422);
         $to = $this->em->getRepository(User::class)->findOneBy(['email'=>$recipient]);
         if (!$to || $to->isDisabled() || in_array('ROLE_ADMIN',$to->getRoles(),true) || !$to->getSharingPublicKey()) return $this->json(['error'=>'Le destinataire doit disposer d’un coffre actif et initialisé.'],422);
         $clientAccount=$this->em->getRepository(User::class)->findOneBy(['email'=>$client]);
@@ -104,7 +108,7 @@ final class CredentialRequestController extends AbstractController
         $token = $this->token();
         try { $url = $this->link($token); } catch (\RuntimeException $e) { return $this->json(['error'=>$e->getMessage()],503); }
         $i = new CredentialRequest();
-        $i->id = Uuid::v4()->toRfc4122(); $i->sender=$user; $i->recipient=$to; $i->clientEmail=$client; $i->title=$title;
+        $i->id = Uuid::v4()->toRfc4122(); $i->sender=$user; $i->recipient=$to; $i->clientEmail=$client; $i->title=$title; $i->message=$message;
         $i->tokenHash=hash('sha256',$token); $i->createdAt=$this->now(); $i->expiresAt=$i->createdAt->modify('+'.$days.' days');
         $this->em->persist($i); $this->em->flush();
         $delivery = $this->deliver($i,$url,$mailer);
@@ -117,21 +121,29 @@ final class CredentialRequestController extends AbstractController
         if (parse_url($url, PHP_URL_SCHEME) !== 'https' || in_array(strtolower((string) parse_url($url, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true)) return 'failed';
         try {
             $sender=$i->sender->getEmail(); $recipient=$i->recipient->getEmail(); $expiry=$i->expiresAt->format('d/m/Y H:i').' UTC';
+            $message = $i->invitationMessage();
+            $subscription = CredentialRequest::SUBSCRIPTION_NOTICE;
             $email = (new Email())->from(new Address($this->from, 'Datensis Safe'))->to($i->clientEmail)->subject('Datensis Safe — Invitation à un partage sécurisé')
-                ->text("Une demande de partage a été créée par {$sender}.\nDestinataire des identifiants : {$recipient}.\nSi vous attendez cette demande, ouvrez ce lien : {$url}\nExpiration : {$expiry}.\nCréez un compte ou connectez-vous, puis choisissez les identifiants à partager. Vérifiez le destinataire avant de confirmer. Ne transmettez jamais votre mot de passe principal ni un code de vérification. Si cette demande est inattendue, ignorez-la.");
+                ->text("Demande envoyée par : {$sender}\nDestinataire des accès : {$recipient}\nObjet : {$i->title}\n\nMessage du demandeur :\n{$message}\n\nVous pouvez choisir les accès professionnels que vous êtes autorisé à partager avec ce destinataire, afin de lui permettre de les utiliser. Préférez un accès délégué lorsque le service le permet.\n1. Vérifiez la demande et ouvrez le lien officiel : {$url}\n2. Créez votre compte ou connectez-vous.\n3. Choisissez un accès à partager et vérifiez le destinataire.\n4. Confirmez le partage uniquement si vous êtes d’accord.\n\n{$subscription}\n\nExpiration : {$expiry}. Ne transmettez jamais de secret par e-mail, votre mot de passe principal Safe ni vos codes de vérification. Si la demande est inattendue, ignorez-la.");
             $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $safeSender = $escape($sender);
             $safeRecipient = $escape($recipient);
             $safeExpiry = $escape($expiry);
             $safeUrl = $escape($url);
+            $safeTitle = $escape($i->title);
+            $safeMessage = nl2br($escape($message), false);
+            $safeSubscription = $escape($subscription);
             $email->html(<<<HTML
 <!doctype html><html lang="fr"><body style="margin:0;background:#f0f5f4;font-family:Arial,sans-serif;color:#173c42">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="20"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
 <tr><td style="background:#00778b;color:#ffffff;padding:26px;font-size:24px;font-weight:bold">Datensis <span style="color:#bce8d4">Safe</span></td></tr>
 <tr><td style="padding:32px"><p style="font-size:12px;font-weight:bold;color:#00778b">PARTAGE SÉCURISÉ</p><h1 style="font-size:24px">Vous avez reçu une invitation</h1>
-<p>Une demande de partage d’identifiants a été créée. Connectez-vous ou créez un compte, puis choisissez les identifiants que vous souhaitez partager.</p>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:#e8f4ef;border-radius:12px"><tr><td style="font-size:14px;overflow-wrap:anywhere"><strong>Demande envoyée par</strong><br>{$safeSender}<br><br><strong>Destinataire des identifiants</strong><br>{$safeRecipient}</td></tr></table>
+<p>Cette invitation vous permet de partager, avec votre accord, les accès professionnels nécessaires à votre collaboration avec le destinataire indiqué ci-dessous. Préférez un accès délégué lorsque le service le permet.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:#e8f4ef;border-radius:12px"><tr><td style="font-size:14px;overflow-wrap:anywhere"><strong>Demande envoyée par</strong><br>{$safeSender}<br><br><strong>Destinataire des identifiants</strong><br>{$safeRecipient}<br><br><strong>Objet</strong><br>{$safeTitle}</td></tr></table>
+<h2 style="font-size:17px">Message du demandeur</h2><p style="background:#f4f7f6;padding:16px;border-radius:8px;overflow-wrap:anywhere">{$safeMessage}</p>
+<h2 style="font-size:17px">Comment répondre ?</h2><ol style="padding-left:22px;line-height:1.6"><li>Vérifiez la demande et ouvrez le lien officiel.</li><li>Créez votre compte ou connectez-vous.</li><li>Choisissez un identifiant professionnel que vous êtes autorisé à partager.</li><li>Vérifiez le destinataire et confirmez uniquement si vous êtes d’accord.</li></ol>
+<p style="background:#f0f5f4;padding:14px;border-radius:8px;font-size:14px"><strong>Abonnement mensuel</strong><br>{$safeSubscription}</p>
 <p style="text-align:center;margin:28px 0"><a href="{$safeUrl}" style="display:inline-block;background:#00778b;color:#ffffff;padding:15px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir mon invitation</a></p>
 <p style="font-size:14px">Expiration : <strong>{$safeExpiry}</strong>.</p>
 <p style="font-size:12px;color:#52686c;overflow-wrap:anywhere;word-break:break-all">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><a href="{$safeUrl}" style="color:#00778b">{$safeUrl}</a></p>

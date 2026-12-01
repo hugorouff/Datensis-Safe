@@ -123,12 +123,16 @@
                 <section id="view-requests" data-panel="requests" hidden>
                     <div class="view-heading"><div><div class="bread">Datensis Safe / Collaboration privée</div><h1>Demandes d’identifiants</h1><p class="muted">Invitez un client à créer son compte et à partager un accès de son choix avec un destinataire identifié.</p></div></div>
                     <div id="credential-incoming" class="tool-card settings-card" hidden></div>
-                    <div class="tool-card settings-card" {% if app.user.invitedClient %}hidden{% endif %}><h2>Nouvelle invitation</h2><p>Le mail contient uniquement un lien temporaire. Ne mettez aucun identifiant, mot de passe ou code de vérification dans l’objet.</p>
+                    <div class="tool-card settings-card" {% if app.user.invitedClient %}hidden{% endif %}><h2>Nouvelle invitation</h2><p>Le mail contient un lien temporaire et votre message. Ne saisissez aucun identifiant secret, mot de passe ou code de vérification dans le message.</p>
                     <form id="credential-request-form" class="form-stack">
                         <label>Adresse e-mail du client<input type="email" id="request-client-email" maxlength="180" required autocomplete="off"></label>
                         <label>Objet de la demande<input id="request-title" maxlength="200" required placeholder="Ex. : Accès à votre espace professionnel"></label>
                         <div class="ds-recipient-field"><label for="request-recipient-email">Partager avec (compte Safe existant)</label><input id="request-recipient-email" type="email" maxlength="180" required autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="request-recipient-suggestions" aria-expanded="false" placeholder="Rechercher un compte…"><div id="request-recipient-suggestions" class="ds-recipient-suggestions" role="listbox" hidden></div><small id="request-recipient-search-status" class="muted" role="status">Saisissez au moins 3 caractères.</small><button type="button" class="btn outline" id="request-self">Moi-même</button></div>
-                        <label>Validité<select id="request-days"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select></label>
+                        <label for="request-message">Message personnalisé</label>
+                        <textarea id="request-message" rows="7" maxlength="1500" required>{{ constant('App\\Entity\\CredentialRequest::DEFAULT_MESSAGE') }}</textarea>
+                        <button type="button" class="btn outline" id="request-message-reset">Rétablir le message par défaut</button>
+                        <p class="muted">Le mail explique aussi les étapes du partage et la future offre mensuelle. Ces informations de sécurité restent fixes.</p>
+                        <label>Validité<select id="request-days"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="14">14 jours</option><option value="30">30 jours</option></select></label>
                         <button class="btn primary" id="request-send" type="submit">Créer et envoyer l’invitation</button>
                     </form><div id="request-link-result" hidden><p id="request-delivery-status" role="status"></p><label>Lien privé<input id="request-link" readonly autocomplete="off"></label><button id="request-copy" type="button" class="btn outline">Copier le lien</button></div></div>
                     <div class="tool-card settings-card"><h2>Demandes envoyées</h2><button id="request-refresh" type="button" class="btn outline">Actualiser</button><p id="request-status" role="status"></p><div id="request-list" class="ds-account-share-list"></div></div>
@@ -299,4 +303,4 @@
     </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261130-brevo2fa"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261201-invite-message"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}

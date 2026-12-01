@@ -1136,7 +1136,9 @@
       const i=activeCredentialRequest;const heading=document.createElement('h2');heading.textContent='Invitation reçue : '+i.title;
       const text=document.createElement('p');text.textContent='Demande de '+i.senderEmail+'. Les identifiants choisis seront partagés avec '+i.recipientEmail+'.';
       const button=shareButton('Renseigner les identifiants',async()=>{if(state.key)openEditor(null,i);},'btn primary');
-      incoming.append(heading,text,button);
+      const message=document.createElement('p');message.textContent=i.message||'';message.style.whiteSpace='pre-wrap';
+      const notice=document.createElement('p');notice.className='muted';notice.textContent=i.subscriptionNotice||'';
+      incoming.append(heading,text,message,notice,button);
       if(autoOpen&&state.view!=='requests'){navigate('requests');}
     }
     const list=$('request-list');list.replaceChildren();
@@ -1155,13 +1157,14 @@
     $('request-delivery-status').textContent=result.delivery==='sent'?'Mail transmis au service de messagerie.':result.delivery==='failed'?'Envoi non confirmé. Copiez le lien et transmettez-le au client par un canal privé.':'Brevo non configuré : copiez le lien et transmettez-le au client par un canal privé.';
   }
   $('request-self').onclick=()=>{$('request-recipient-email').value=$('app-shell').dataset.accountEmail;document.dispatchEvent(new Event('datensis:recipient-clear'));};
+  $('request-message-reset').onclick=()=>{$('request-message').value=$('request-message').defaultValue;};
   $('request-refresh').onclick=()=>loadCredentialRequests().catch(e=>{$('request-status').textContent=e.message;});
   $('request-copy').onclick=()=>copyText($('request-link').value);
   $('credential-request-form').addEventListener('submit',async e=>{
     e.preventDefault();if(!state.key)return;
     const ticket=guard.ticket();const btn=$('request-send');btn.disabled=true;$('request-link-result').hidden=true;$('request-link').value='';
     try{
-      const result=await api('/api/credential-requests','POST',{clientEmail:$('request-client-email').value.trim(),recipientEmail:$('request-recipient-email').value.trim(),title:$('request-title').value.trim(),days:Number($('request-days').value)});
+      const result=await api('/api/credential-requests','POST',{clientEmail:$('request-client-email').value.trim(),recipientEmail:$('request-recipient-email').value.trim(),title:$('request-title').value.trim(),message:$('request-message').value.trim(),days:Number($('request-days').value)});
       assertActive(ticket);showCredentialLink(result);
       $('credential-request-form').reset();document.dispatchEvent(new Event('datensis:recipient-clear'));
       await loadCredentialRequests(false,ticket);
