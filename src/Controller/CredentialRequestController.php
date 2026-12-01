@@ -48,7 +48,7 @@ final class CredentialRequestController extends AbstractController
     }
     private function info(CredentialRequest $i): array
     {
-        return ['id'=>$i->id,'title'=>$i->title,'message'=>$i->invitationMessage(),'subscriptionNotice'=>CredentialRequest::SUBSCRIPTION_NOTICE,'clientEmail'=>$i->clientEmail,'senderEmail'=>$i->sender->getEmail(), 'recipientEmail'=>$i->recipient->getEmail(),
+        return ['id'=>$i->id,'title'=>$i->title,'message'=>$i->invitationMessage(),'clientEmail'=>$i->clientEmail,'senderEmail'=>$i->sender->getEmail(), 'recipientEmail'=>$i->recipient->getEmail(),
             'expiresAt'=>$i->expiresAt->format(DATE_ATOM),'sentAt'=>$i->sentAt?->format(DATE_ATOM),
             'status'=>$i->completedAt?'completed':($i->revokedAt?'revoked':($i->usable()?'open':'expired'))];
     }
@@ -122,9 +122,8 @@ final class CredentialRequestController extends AbstractController
         try {
             $sender=$i->sender->getEmail(); $recipient=$i->recipient->getEmail(); $expiry=$i->expiresAt->format('d/m/Y H:i').' UTC';
             $message = $i->invitationMessage();
-            $subscription = CredentialRequest::SUBSCRIPTION_NOTICE;
             $email = (new Email())->from(new Address($this->from, 'Datensis Safe'))->to($i->clientEmail)->subject('Datensis Safe — Invitation à un partage sécurisé')
-                ->text("Demande envoyée par : {$sender}\nDestinataire des accès : {$recipient}\nObjet : {$i->title}\n\nMessage du demandeur :\n{$message}\n\nVous pouvez choisir les accès professionnels que vous êtes autorisé à partager avec ce destinataire, afin de lui permettre de les utiliser. Préférez un accès délégué lorsque le service le permet.\n1. Vérifiez la demande et ouvrez le lien officiel : {$url}\n2. Créez votre compte ou connectez-vous.\n3. Choisissez un accès à partager et vérifiez le destinataire.\n4. Confirmez le partage uniquement si vous êtes d’accord.\n\n{$subscription}\n\nExpiration : {$expiry}. Ne transmettez jamais de secret par e-mail, votre mot de passe principal Safe ni vos codes de vérification. Si la demande est inattendue, ignorez-la.");
+                ->text("Demande envoyée par : {$sender}\nDestinataire des accès : {$recipient}\nObjet : {$i->title}\n\nMessage du demandeur :\n{$message}\n\nVous pouvez choisir les accès professionnels que vous êtes autorisé à partager avec ce destinataire, afin de lui permettre de les utiliser. Préférez un accès délégué lorsque le service le permet.\n1. Vérifiez la demande et ouvrez le lien officiel : {$url}\n2. Créez votre compte ou connectez-vous.\n3. Choisissez un accès à partager et vérifiez le destinataire.\n4. Confirmez le partage uniquement si vous êtes d’accord.\n\nExpiration : {$expiry}. Ne transmettez jamais de secret par e-mail, votre mot de passe principal Safe ni vos codes de vérification. Si la demande est inattendue, ignorez-la.");
             $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $safeSender = $escape($sender);
             $safeRecipient = $escape($recipient);
@@ -132,7 +131,6 @@ final class CredentialRequestController extends AbstractController
             $safeUrl = $escape($url);
             $safeTitle = $escape($i->title);
             $safeMessage = nl2br($escape($message), false);
-            $safeSubscription = $escape($subscription);
             $email->html(<<<HTML
 <!doctype html><html lang="fr"><body style="margin:0;background:#f0f5f4;font-family:Arial,sans-serif;color:#173c42">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="20"><tr><td align="center">
@@ -143,7 +141,6 @@ final class CredentialRequestController extends AbstractController
 <table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:#e8f4ef;border-radius:12px"><tr><td style="font-size:14px;overflow-wrap:anywhere"><strong>Demande envoyée par</strong><br>{$safeSender}<br><br><strong>Destinataire des identifiants</strong><br>{$safeRecipient}<br><br><strong>Objet</strong><br>{$safeTitle}</td></tr></table>
 <h2 style="font-size:17px">Message du demandeur</h2><p style="background:#f4f7f6;padding:16px;border-radius:8px;overflow-wrap:anywhere">{$safeMessage}</p>
 <h2 style="font-size:17px">Comment répondre ?</h2><ol style="padding-left:22px;line-height:1.6"><li>Vérifiez la demande et ouvrez le lien officiel.</li><li>Créez votre compte ou connectez-vous.</li><li>Choisissez un identifiant professionnel que vous êtes autorisé à partager.</li><li>Vérifiez le destinataire et confirmez uniquement si vous êtes d’accord.</li></ol>
-<p style="background:#f0f5f4;padding:14px;border-radius:8px;font-size:14px"><strong>Abonnement mensuel</strong><br>{$safeSubscription}</p>
 <p style="text-align:center;margin:28px 0"><a href="{$safeUrl}" style="display:inline-block;background:#00778b;color:#ffffff;padding:15px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir mon invitation</a></p>
 <p style="font-size:14px">Expiration : <strong>{$safeExpiry}</strong>.</p>
 <p style="font-size:12px;color:#52686c;overflow-wrap:anywhere;word-break:break-all">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><a href="{$safeUrl}" style="color:#00778b">{$safeUrl}</a></p>

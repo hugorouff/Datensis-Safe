@@ -11,7 +11,6 @@ class CredentialRequest
 {
     public const DEFAULT_MESSAGE = "Bonjour,\n\nAfin de faciliter notre collaboration, je vous invite à partager les accès professionnels nécessaires à mon intervention via Datensis Safe, lorsque vous êtes autorisé à le faire.\n\nMerci pour votre collaboration.";
 
-    public const SUBSCRIPTION_NOTICE = "Un abonnement mensuel sera proposé pour l’utilisation de Datensis Safe à terme. Les tarifs et conditions vous seront présentés avant tout engagement. Cette invitation ne déclenche aucun paiement ni abonnement.";
 
     #[ORM\Column(type: 'text', nullable: true)]
     public ?string $message = null;

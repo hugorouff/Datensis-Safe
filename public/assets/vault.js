@@ -1137,8 +1137,7 @@
       const text=document.createElement('p');text.textContent='Demande de '+i.senderEmail+'. Les identifiants choisis seront partagés avec '+i.recipientEmail+'.';
       const button=shareButton('Renseigner les identifiants',async()=>{if(state.key)openEditor(null,i);},'btn primary');
       const message=document.createElement('p');message.textContent=i.message||'';message.style.whiteSpace='pre-wrap';
-      const notice=document.createElement('p');notice.className='muted';notice.textContent=i.subscriptionNotice||'';
-      incoming.append(heading,text,message,notice,button);
+      incoming.append(heading,text,message,button);
       if(autoOpen&&state.view!=='requests'){navigate('requests');}
     }
     const list=$('request-list');list.replaceChildren();
