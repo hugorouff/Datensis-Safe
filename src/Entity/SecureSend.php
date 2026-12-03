@@ -8,6 +8,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'secure_send')]
+#[ORM\Index(name: 'idx_secure_send_expiry', columns: ['expires_at'])]
 class SecureSend
 {
     #[ORM\Id]
@@ -39,13 +40,13 @@ class SecureSend
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
-    #[ORM\Column]
+    #[ORM\Column(options: ['default' => 0])]
     private int $views = 0;
 
     #[ORM\Column(nullable: true)]
     private ?int $maxViews;
 
-    #[ORM\Column]
+    #[ORM\Column(options: ['default' => false])]
     private bool $disabled = false;
 
     public function __construct(
