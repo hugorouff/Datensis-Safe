@@ -1,4 +1,9 @@
 parameters:
+    env(SAFE_PWNED_CORPUS_DIR): ''
+    env(SAFE_PWNED_MODE): 'files'
+    env(SAFE_PASSKEY_ENABLED): '0'
+    env(SAFE_PASSKEY_ORIGIN): ''
+    env(SAFE_ALLOW_LEGACY_REKEY): '0'
     app.allow_registration: '%env(bool:ALLOW_REGISTRATION)%'
     env(VAULT_2FA_ENABLED): '0'
     app.vault_2fa_enabled: '%env(bool:VAULT_2FA_ENABLED)%'

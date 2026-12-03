@@ -21,8 +21,10 @@ test('un compte non initialise est partageable sans envoi de secret en clair',()
   assert.match(browser,/recipient\.publicKey\?await shareCrypto\.seal\(content,recipient\.publicKey\):null/);
   assert.match(browser,/pending:!recipient\.publicKey/);
   assert.match(browser,/row\.pendingEncryption && row\.recipientPublicKey/);
-  assert.match(login,/loadScript\('\/assets\/account-sharing\.js\?v=/);
-  assert.match(login,/loadScript\('\/assets\/recipient-search\.js\?v=/);
+  const template=read('templates/vault/index.html.twig');
+  assert.match(template,/assets\/account-sharing\.js/);
+  assert.match(template,/assets\/recipient-search\.js/);
+  assert.match(login,/location\.replace\(destination\.pathname\)/);
 });
 
 test('une ancienne session est fermee et les jetons renouveles avant connexion normale',async()=>{
@@ -39,7 +41,7 @@ test('une ancienne session est fermee et les jetons renouveles avant connexion n
   const ctx={
     URL,URLSearchParams,FormData:class {constructor(f){assert.equal(f,form);assert.equal(csrf.value,'fresh-login-csrf');}},
     window:{addEventListener(){}},document:doc,
-    location:{replace(path){navigated=path;},reload(){}},
+    location:{origin:'http://127.0.0.1:8001',replace(path){navigated=path;},reload(){}},
     DOMParser:class {parseFromString(){return {querySelector(selector){return selector.includes('_csrf_token')?{value:'fresh-login-csrf'}:null;}};}},
     fetch:async(url,opts={})=>{
       calls.push([url,opts.method||'GET']);

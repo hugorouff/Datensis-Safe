@@ -75,7 +75,7 @@ final class ExtensionApiController extends AbstractController
 
     private function sessionHash(string $token): string
     {
-        return hash('sha256', ($this->twoFactorEnabled ? 'safe-2fa-v2|' : '').$token);
+        return hash('sha256', ($this->twoFactorEnabled ? 'safe-2fa-v3|' : '').$token);
     }
 
     private function account(Request $request, EntityManagerInterface $em): ?User
@@ -275,19 +275,7 @@ final class ExtensionApiController extends AbstractController
     {
         $user = $this->account($request, $em);
         if (!$user) return $this->respond(['error' => 'Session expiree.'], 401);
-        $body = $this->input($request);
-        $salt = $body['salt'] ?? null;
-        $check = $this->envelope($body['check'] ?? null);
-        $kdfVersion = $body['kdfVersion'] ?? 1;
-        if (!is_string($salt) || strlen($salt) > 64 || strlen((string) base64_decode($salt, true)) !== 16 ||
-            $check === null || !in_array($kdfVersion, [1, 2], true)) {
-            return $this->respond(['error' => 'Initialisation invalide.'], 422);
-        }
-        $changed = $em->getConnection()->executeStatement(
-            'UPDATE vault_user SET vault_salt = :salt, vault_check = :check, vault_kdf_version = :kdfVersion WHERE id = :id AND vault_salt IS NULL AND vault_check IS NULL',
-            ['salt' => $salt, 'check' => $check, 'kdfVersion' => $kdfVersion, 'id' => $user->getId()]
-        );
-        return $changed === 1 ? $this->respond(['ok' => true], 201) : $this->respond(['error' => 'Coffre deja initialise.'], 409);
+        return $this->respond(['error' => 'Initialisez votre coffre depuis le site avec une phrase secrete independante.'], 409);
     }
 
     #[Route('/entries', name: 'app_ext_create', methods: ['POST'])]

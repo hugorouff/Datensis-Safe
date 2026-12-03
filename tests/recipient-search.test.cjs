@@ -4,12 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = filename => fs.readFileSync(path.join(__dirname, '..', filename), 'utf8');
 
-test('search restricted to verified accounts; no secret sent; capped at 10', () => {
+test('search restricted to eligible active accounts; no secret sent; capped at 10', () => {
   const php = read('src/Controller/AccountShareController.php');
   assert.match(php, /Route\('\/recipients'/);
   assert.match(php, /getSharingEmailVerifiedAt\(\)/);
-  assert.match(php, /sharing_email_verified_at IS NOT NULL/);
-  assert.match(php, /sharing_public_key IS NOT NULL/);
+  const search=php.slice(php.indexOf("Route('/recipients'"), php.indexOf("Route('/recipient'"));
+  assert.match(search, /disabled_at IS NULL/);
+  assert.match(search, /id <> :owner/);
+  assert.match(search, /NOT LIKE '%ROLE_ADMIN%'/);
+  assert.match(search, /isInvitedClient\(\)/);
+  assert.match(search, /r.revoked_at IS NULL/);
+  assert.match(php, /\$bundle=\$pending \? '\{\}'/);
   assert.match(php, /LIMIT 10/);
   assert.match(php, /ds_share_suggest/);
   assert.match(php, /str_replace\(\['!', '%', '_'\]/);

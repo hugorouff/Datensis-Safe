@@ -7,6 +7,9 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'vault_credential_request')]
+#[ORM\Index(name: 'idx_credential_request_sender', columns: ['sender_id'])]
+#[ORM\Index(name: 'idx_credential_request_recipient', columns: ['recipient_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_credential_request_token', columns: ['token_hash'])]
 class CredentialRequest
 {
     public const DEFAULT_MESSAGE = "Bonjour,\n\nAfin de faciliter notre collaboration, je vous invite à partager les accès professionnels nécessaires à mon intervention via Datensis Safe, lorsque vous êtes autorisé à le faire.\n\nMerci pour votre collaboration.";
@@ -25,7 +28,7 @@ class CredentialRequest
     public User $recipient;
     #[ORM\Column(length: 180)]
     public string $clientEmail;
-    #[ORM\Column(length: 64, unique: true)]
+    #[ORM\Column(length: 64)]
     public string $tokenHash;
     #[ORM\Column(length: 200)]
     public string $title;

@@ -1,0 +1,4 @@
+# Production only; requires tested Brevo transport.
+parameters:
+    app.vault_2fa_enabled: true
+    env(SAFE_PWNED_MODE): 'postgresql'

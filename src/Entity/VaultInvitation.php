@@ -8,6 +8,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'vault_invitation')]
+#[ORM\Index(name: 'idx_vault_invitation_owner', columns: ['owner_id'])]
 class VaultInvitation
 {
     #[ORM\Id]
@@ -48,7 +49,7 @@ class VaultInvitation
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $otpExpiresAt = null;
 
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
     private int $otpAttempts = 0;
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]

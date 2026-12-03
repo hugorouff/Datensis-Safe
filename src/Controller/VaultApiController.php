@@ -77,6 +77,7 @@ final class VaultApiController extends AbstractController
             'csrfToken' => (string) $csrf->getToken('vault_api')->getValue(),
             'accountId' => $this->currentUser()->getId(),
             'accountEmail' => mb_strtolower($this->currentUser()->getEmail()),
+            'vaultSalt' => $this->currentUser()->getVaultSalt(),
         ]);
     }
 
@@ -112,9 +113,9 @@ final class VaultApiController extends AbstractController
         $body = $this->jsonBody($request);
         $salt = $body['salt'] ?? null;
         $check = $this->cleanEnvelope($body['check'] ?? null);
-        $kdfVersion = $body['kdfVersion'] ?? 1;
+        $kdfVersion = $body['kdfVersion'] ?? null;
         if (!is_string($salt) || strlen($salt) > 64 || strlen((string) base64_decode($salt, true)) !== 16 ||
-            $check === null || !in_array($kdfVersion, [1, 2], true)) {
+            $check === null || $kdfVersion !== 2) {
             return $this->respond(['error' => 'Initialisation invalide.'], 422);
         }
         $user = $this->currentUser();
@@ -129,77 +130,16 @@ final class VaultApiController extends AbstractController
         if ($changed !== 1) {
             return $this->respond(['error' => 'Le coffre est deja initialise.'], 409);
         }
+        $user->initializeVault($salt,$check,$kdfVersion);
+        $request->getSession()->set(\App\EventSubscriber\VaultEpochSubscriber::SESSION_KEY, ['id'=>$user->getId(),'salt'=>$salt]);
         return $this->respond(['ok' => true], 201);
     }
 
-    /** Conversion des anciens coffres vers le mot de passe unique, atomique et sans decryptage serveur. */
+    /** The old online endpoint cannot ensure exclusive access to all ciphertext writers. */
     #[Route('/rekey', name: 'app_vault_rekey', methods: ['POST'])]
-    public function rekey(Request $request, EntityManagerInterface $em): JsonResponse
+    public function rekey(): JsonResponse
     {
-        if (!$this->verifyMutation($request)) return $this->respond(['error'=>'CSRF invalide.'], 403);
-        $raw = $request->getContent();
-        if (strlen($raw) > 10_000_000) return $this->respond(['error'=>'Taille de sauvegarde depassee.'],413);
-        try { $body = json_decode($raw, true, 10, JSON_THROW_ON_ERROR); }
-        catch (\Throwable) { return $this->respond(['error'=>'JSON invalide.'],422); }
-        if (!is_array($body)) return $this->respond(['error'=>'Corps invalide.'],422);
-        $salt=$body['salt']??null;
-        $check=$this->cleanEnvelope($body['check']??null);
-        $entries=$body['entries']??null;
-        $sends=$body['sends']??null;
-        $invitations=$body['invitations']??null;
-        $sharingPrivateKey=$body['sharingPrivateKey']??null;
-        $kdfVersion=$body['kdfVersion']??1;
-        if (!is_string($salt) || strlen($salt)>64 || strlen((string)base64_decode($salt,true))!==16 ||
-            $check===null || !is_array($entries) || !is_array($sends) || !is_array($invitations) ||
-            !in_array($kdfVersion,[1,2],true) ||
-            count($entries)>3000 || count($sends)>1000 || count($invitations)>500) return $this->respond(['error'=>'Conversion invalide.'],422);
-        $user=$this->currentUser();
-        // Inclure la cle privee de partage dans toute conversion de mot de passe.
-        $currentSharingKey=$user->getSharingPrivateKey();
-        $newSharingKey=$currentSharingKey===null ? null : $this->cleanEnvelope($sharingPrivateKey);
-        if ($currentSharingKey!==null && $newSharingKey===null) return $this->respond(['error'=>'La cle privee de partage doit etre rechiffree.'],422);
-        $id=$user->getId();
-        $conn=$em->getConnection();
-        $entryIds=$conn->fetchFirstColumn('SELECT id FROM vault_entry WHERE owner_id = :owner', ['owner'=>$id]);
-        $sendIds=$conn->fetchFirstColumn('SELECT id FROM secure_send WHERE owner_id = :owner', ['owner'=>$id]);
-        $inviteIds=$conn->fetchFirstColumn('SELECT id FROM vault_invitation WHERE owner_id = :owner', ['owner'=>$id]);
-        $incomingEntries=[]; $incomingSends=[]; $incomingInvites=[];
-        foreach($entries as $entry) {
-            $eid=$entry['id']??null;
-            $encrypted=$this->cleanEnvelope($entry['payload']??null);
-            if (!is_string($eid)||isset($incomingEntries[$eid])||$encrypted===null) return $this->respond(['error'=>'Element invalide.'],422);
-            $incomingEntries[$eid]=$encrypted;
-        }
-        foreach($sends as $send) {
-            $sid=$send['id']??null;
-            $payload=$this->cleanEnvelope($send['ownerPayload']??null);
-            if (!is_string($sid)||isset($incomingSends[$sid])||$payload===null) return $this->respond(['error'=>'Send invalide.'],422);
-            $incomingSends[$sid]=$payload;
-        }
-        foreach($invitations as $invite) {
-            $iid=$invite['id']??null;
-            $payload=$this->cleanEnvelope($invite['encryptedPrivateKey']??null);
-            if(!is_string($iid)||isset($incomingInvites[$iid])||$payload===null) return $this->respond(['error'=>'Invitation invalide.'],422);
-            $incomingInvites[$iid]=$payload;
-        }
-        $expectedE=array_map('strval',$entryIds); $expectedS=array_map('strval',$sendIds); $expectedI=array_map('strval',$inviteIds);
-        sort($expectedE);sort($expectedS);sort($expectedI);
-        $postedE=array_keys($incomingEntries);$postedS=array_keys($incomingSends);$postedI=array_keys($incomingInvites);
-        sort($postedE);sort($postedS);sort($postedI);
-        if ($expectedE!==$postedE || $expectedS!==$postedS || $expectedI!==$postedI) return $this->respond(['error'=>'Le coffre a change : actualisez avant de convertir.'],409);
-        $conn->beginTransaction();
-        try {
-            foreach($incomingEntries as $eid=>$payload) $conn->executeStatement('UPDATE vault_entry SET encrypted_payload=:payload WHERE id=:id AND owner_id=:owner', ['payload'=>$payload,'id'=>$eid,'owner'=>$id]);
-            foreach($incomingSends as $sid=>$payload) $conn->executeStatement('UPDATE secure_send SET owner_payload=:payload WHERE id=:id AND owner_id=:owner', ['payload'=>$payload,'id'=>$sid,'owner'=>$id]);
-            foreach($incomingInvites as $iid=>$payload) $conn->executeStatement('UPDATE vault_invitation SET encrypted_private_key=:payload WHERE id=:id AND owner_id=:owner', ['payload'=>$payload,'id'=>$iid,'owner'=>$id]);
-            if ($currentSharingKey!==null) {
-                $conn->executeStatement('UPDATE vault_user SET sharing_private_key=:priv WHERE id=:id', ['priv'=>$newSharingKey,'id'=>$id]);
-            }
-            $conn->executeStatement('UPDATE vault_user SET vault_salt=:salt,vault_check=:check,vault_kdf_version=:kdfVersion WHERE id=:id', ['salt'=>$salt,'check'=>$check,'kdfVersion'=>$kdfVersion,'id'=>$id]);
-            $conn->commit();
-        } catch (\Throwable $e) { $conn->rollBack(); throw $e; }
-        $user->replaceVaultMetadata($salt,$check,$kdfVersion);
-        return $this->respond(['ok'=>true]);
+        return $this->respond(['error'=>'Utilisez la rotation hors ligne en maintenance.'], 409);
     }
 
     #[Route('/entries', name: 'app_vault_entry_create', methods: ['POST'])]

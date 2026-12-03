@@ -20,7 +20,7 @@ use Symfony\Component\Uid\Uuid;
 #[AsCommand(name: 'app:admin:create', description: 'Creer un compte administrateur avec un seul mot de passe de connexion.')]
 final class CreateAdminAccountCommand extends Command
 {
-    public function __construct(private readonly EntityManagerInterface $em, private readonly UserPasswordHasherInterface $hasher)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly UserPasswordHasherInterface $hasher, private readonly \App\Security\CompromisedPassword $compromisedPassword)
     {
         parent::__construct();
     }
@@ -75,6 +75,7 @@ final class CreateAdminAccountCommand extends Command
                 return Command::FAILURE;
             }
         }
+        if (($reason = $this->compromisedPassword->rejection($loginPassword)) !== null) { $io->error($reason); return Command::FAILURE; }
         if ($oldUser && !$io->confirm(sprintf('Retirer ROLE_ADMIN a %s apres creation de %s ?', $oldEmail, $email), false)) {
             $io->warning('Operation annulee : aucun compte modifie.');
             return Command::FAILURE;

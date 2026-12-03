@@ -61,6 +61,7 @@ final class AuthController extends AbstractController
         Request $request,
         EntityManagerInterface $em,
         UserPasswordHasherInterface $passwordHasher,
+        \App\Security\CompromisedPassword $compromisedPassword,
         bool $allowRegistration,
         CredentialRequestContext $invitationContext,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.vault_2fa_enabled%')] bool $twoFactorEnabled,
@@ -90,6 +91,8 @@ final class AuthController extends AbstractController
                 $this->addFlash('error', 'Choisissez un mot de passe de connexion entre 12 et 1024 caracteres.');
             } elseif (!hash_equals($password, $confirm)) {
                 $this->addFlash('error', 'Les deux mots de passe ne correspondent pas.');
+            } elseif (($reason = $compromisedPassword->rejection($password)) !== null) {
+                $this->addFlash('error', $reason);
             } elseif ($em->getRepository(User::class)->findOneBy(['email' => $email])) {
                 $this->addFlash('error', 'Adresse deja utilisee.');
             } else {

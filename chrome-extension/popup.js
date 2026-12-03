@@ -139,7 +139,8 @@
     }
     if(kdfVersion!==2||!window.hashwasm?.argon2id)throw Error('Module Argon2id indisponible ou version de coffre inconnue.');
     const raw=await window.hashwasm.argon2id({password:enc.encode(password),salt:unb64(salt),parallelism:1,iterations:3,memorySize:65536,hashLength:32,outputType:'binary'});
-    return crypto.subtle.importKey('raw',raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    try {return await crypto.subtle.importKey('raw',raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+    finally {raw.fill(0);}
   }
   async function encrypt(value,key){
     const iv=rand(12),data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(value)));
@@ -184,22 +185,12 @@
   async function loadEncryptedState(vault,password,ticket){
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
     let data=vault;
-    const newVault=!data.initialized;
-    const kdfVersion=newVault?2:(data.kdfVersion||1);
-    const salt=newVault?b64(rand(16)):data.salt;
-    const key=await deriveKey(password,salt,kdfVersion);
+    if(!data.initialized)throw Error('Initialisez votre coffre depuis le site avec une phrase secrète indépendante.');
+    const key=await deriveKey(password,data.salt,data.kdfVersion||1);
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
-    if(newVault){
-      const check=await encrypt('vault-ready-v1',key);
-      if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
-      await fetchApi('/initialize','POST',{salt,check,kdfVersion});
-      data=await fetchApi('/state');
-      if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
-    }else{
-      let check;
-      try{check=await decrypt(data.check,key);}catch{throw Error('Clé du coffre différente. Déverrouillez et convertissez une seule fois votre ancien coffre depuis le site.');}
-      if(check!=='vault-ready-v1')throw Error('Mot de passe du coffre incorrect.');
-    }
+    let check;
+    try{check=await decrypt(data.check,key);}catch{throw Error('Phrase secrète du coffre incorrecte.');}
+    if(check!=='vault-ready-v1')throw Error('Phrase secrète du coffre incorrecte.');
     const items=await Promise.all(data.entries.map(async item=>({id:item.id,updatedAt:item.updatedAt,value:await decrypt(item.payload,key)})));
     if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
     const received=await decodeReceivedShares(data,key,items);
@@ -221,6 +212,8 @@
     e?.preventDefault();if($('login-submit').disabled)return;message();
     if(otpChallenge && Date.now()>=otpExpires){clearLoginOtp();return message('Code expiré. Reconnectez-vous pour votre sécurité.',true);}
     const password=otpPassword||$('login-password').value, email=otpEmail||$('login-email').value.trim();
+    const vaultSecret=$('vault-secret').value;
+    if(!resend&&vaultSecret.length<12)return message('Phrase secrète du coffre requise.',true);
     if(!email||!password)return message('Adresse et mot de passe requis.',true);
     const ticket=popupGeneration;
     const button=$('login-submit');button.disabled=true;$('login-otp-resend').disabled=true;
@@ -244,7 +237,7 @@
         $('login-credentials').hidden=true;$('login-email').disabled=true;$('login-password').disabled=true;
         $('login-otp-wrap').hidden=false;$('login-otp').required=true;$('login-otp').value='';
         button.textContent='Valider le code';
-        message('Mot de passe vérifié. Saisissez uniquement le code reçu par e-mail.');
+        message('Mot de passe vérifié. Saisissez le code reçu par e-mail et la phrase secrète du coffre.');
         $('login-otp').focus();return;
       }
       if(!popupActive(ticket))throw Error('Mini-coffre verrouillé.');
@@ -258,7 +251,7 @@
       clearLoginOtp();
       if(!popupActive(ticket))return;
       message('Déverrouillage du coffre…');
-      try{await loadEncryptedState(result.state,password,ticket);}catch(err){await revoke();throw err;}
+      try{await loadEncryptedState(result.state,vaultSecret,ticket);}catch(err){await revoke();throw err;}
       $('login-password').value='';
       try{await loadSends();}catch(err){console.warn('Chargement des Sends impossible :',err.message);}
       if(!popupActive(ticket))return;
@@ -267,7 +260,7 @@
       probeActiveSite().catch(()=>{});
       consumePendingCredentialDraft().catch(()=>{});
     }catch(err){message(err.message,true);if(otpChallenge)$('login-otp').focus();else $('login-password').focus();}
-    finally{button.disabled=false;$('login-otp-resend').disabled=false;$('login-password').value='';}
+    finally{button.disabled=false;$('login-otp-resend').disabled=false;$('login-password').value='';$('vault-secret').value='';}
   }
   async function revoke(){
     if(!state.token)return;
@@ -281,7 +274,7 @@
     const token=state.token,origin=state.origin;
     lastVaultSyncAt=0;
     state.token=null;state.trustedDevice=null;state.expiresAt=0;state.key=null;state.items=[];state.receivedItems=[];state.shareStatus='';state.sends=[];state.selected=null;state.editing=null;state.showSecret=false;state.siteOnly=false;
-    clearLoginOtp();$('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
+    clearLoginOtp();$('vault-secret').value='';$('search').value='';$('login-password').value='';$('generated').value='';$('item-list').replaceChildren();$('detail-fields').replaceChildren();
     $('editor-form').reset();$('send-form').reset();$('send-list').replaceChildren();
     $('send-entry').replaceChildren(new Option('Choisir un identifiant enregistré…',''));
     updateSendMode();

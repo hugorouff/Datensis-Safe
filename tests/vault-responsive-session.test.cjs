@@ -29,11 +29,12 @@ test('write security compares immutable account ids even when email address chan
   assert.match(php,/'accountId' => \$this->currentUser\(\)->getId\(\)/);
   assert.match(twig,/data-account-id=/);
   const snippet=js.slice(js.indexOf('  async function api(path,method='),js.indexOf('  async function vaultKey('));
-  const calls=[];
+  const calls=[];let locked=0,reloaded=0;
   const ctx={
+    state:{initial:{salt:'vault-salt'}},
     $:()=>({dataset:{accountId:'a111',accountEmail:'old@example.com'}}),
-    fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'a111',accountEmail:'new@example.com'}:{ok:true}};},
-    String,JSON,Error,
+    fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'a111',accountEmail:'new@example.com',vaultSalt:'vault-salt'}:{ok:true}};},
+    String,JSON,Error,lock:()=>locked++,location:{reload:()=>reloaded++},
   };
   vm.runInNewContext(fs.readFileSync('public/assets/json-response.js','utf8'),ctx);
   vm.runInNewContext(snippet+'\nthis.api=api;',ctx);
@@ -41,7 +42,12 @@ test('write security compares immutable account ids even when email address chan
   assert.equal(calls.length,2);
   assert.equal(calls[1].opts.headers['X-CSRF-Token'],'FRESH');
   ctx.fetch=async(url)=>({ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>url==='/api/vault/csrf'?{csrfToken:'FRESH',accountId:'another-account'}:{ok:true}});
-  await assert.rejects(ctx.api('/api/vault/entries/foo','PUT',{}),/session ne correspond plus/);
+  await assert.rejects(ctx.api('/api/vault/entries/foo','PUT',{}),/Le compte a changé/);
+  assert.equal(locked,1);assert.equal(reloaded,1);assert.equal(calls.length,2);
+  ctx.fetch=async()=>({ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>({csrfToken:'FRESH',accountId:'a111',vaultSalt:'rotated-salt'})});
+  await assert.rejects(ctx.api('/api/vault/entries/foo','PUT',{}),/cle du coffre a change/);
+  assert.equal(locked,2);assert.equal(reloaded,2);
+  assert.equal(calls[1].opts.headers['X-Safe-Vault-Salt'],'vault-salt');
 });
 test('responsive layout has two-column toolbar and single-column vault on tablets',()=>{
   assert.match(css,/#view-vault \.vault-list-panel \.list-toolbar \{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -49,5 +55,5 @@ test('responsive layout has two-column toolbar and single-column vault on tablet
   assert.match(css,/@media \(max-width:700px\)/);
   assert.match(css,/@media \(max-width:400px\)/);
   assert.match(base,/assets\/datensis-vault-responsive\.css/);
-  assert.match(twig,/vault\.js'\) }}\?v=20261103-argon2id2/);
+  assert.match(twig,/vault\.js'\) }}\?v=[\w-]+/);
 });

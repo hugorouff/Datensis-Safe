@@ -23,3 +23,8 @@ chrome-extension/**/*.crx
 **/.env*
 **/*.sqlite*
 **/*.db
+
+!tools/
+!tools/security/
+!tools/security/audit.py
+!tools/security/run-audit.sh

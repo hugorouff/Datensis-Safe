@@ -16,13 +16,15 @@
     <form id="login-form" autocomplete="off">
       <div id="login-credentials"><label for="login-email">Adresse e-mail</label>
       <input id="login-email" type="email" autocomplete="off" maxlength="180" required placeholder="vous@entreprise.fr">
-      <label for="login-password">Mot de passe principal</label>
-      <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du coffre"></div>
-      <div id="login-otp-wrap" hidden><p><strong>Mot de passe vérifié</strong></p><p class="hint">Saisissez uniquement le code reçu par e-mail.</p>
+      <label for="login-password">Mot de passe de connexion</label>
+      <input id="login-password" type="password" autocomplete="off" required placeholder="Mot de passe du compte"></div>
+      <div id="login-otp-wrap" hidden><p><strong>Mot de passe vérifié</strong></p><p class="hint">Saisissez le code reçu par e-mail et la phrase secrète du coffre.</p>
         <label for="login-otp">Code reçu par e-mail</label>
         <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" style="font-size:24px;text-align:center;letter-spacing:5px">
         <button id="login-otp-resend" type="button">Demander un nouveau code</button><button id="login-otp-cancel" type="button">Annuler</button>
       </div>
+      <label for="vault-secret">Phrase secrète du coffre (non envoyée au serveur)</label>
+      <input id="vault-secret" type="password" autocomplete="off" required minlength="12">
       <button id="login-submit" class="primary block" type="submit">Se connecter et déverrouiller</button>
     </form>
     <p id="login-message" class="message" role="status" aria-live="polite"></p>

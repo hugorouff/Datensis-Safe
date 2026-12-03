@@ -9,14 +9,14 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class TrustedDevice
 {
-    public const TTL = 14 * 86400;
+    public const TTL = 8 * 3600;
     public const COOKIE = '__Host-datensis-safe-2fa';
 
     public function __construct(#[Autowire('%kernel.secret%')] private readonly string $secret) {}
 
     private function mac(User $user, string $scope, string $payload): string
     {
-        return hash_hmac('sha256', json_encode(['safe-2fa-v2', $scope, $user->getId(), $user->getEmail(), $user->getPassword(), $user->getRoles(), $payload], JSON_THROW_ON_ERROR), $this->secret);
+        return hash_hmac('sha256', json_encode(['safe-2fa-v3', $scope, $user->getId(), $user->getEmail(), $user->getPassword(), $user->getRoles(), $user->getVaultSalt(), $payload], JSON_THROW_ON_ERROR), $this->secret);
     }
 
     public function issue(User $user, string $scope, ?int $now = null): string

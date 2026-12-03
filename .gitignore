@@ -5,3 +5,7 @@
 /.phpunit.cache/
 /.idea/
 /.vscode/
+
+/.env.server
+/.env.server.*
+/tools/security/__pycache__/

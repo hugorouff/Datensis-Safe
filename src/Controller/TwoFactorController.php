@@ -25,6 +25,7 @@ final class TwoFactorController extends AbstractController
     public function __construct(
         #[Autowire('%app.vault_2fa_enabled%')] private readonly bool $enabled,
         private readonly TrustedDevice $trusted,
+        private readonly \App\Security\PasskeyService $passkeys,
     ) {}
 
     #[Route('/2fa', name: 'app_twofactor_challenge', methods: ['GET'])]
@@ -33,10 +34,12 @@ final class TwoFactorController extends AbstractController
         $user = $this->getUser();
         if (!$this->enabled) return $this->redirectToRoute('app_home');
         if (!$user instanceof User) return $this->redirectToRoute('app_login');
-        if ($this->trusted->valid($user, 'web', $request->cookies->get(TrustedDevice::COOKIE))) {
+        if (!$request->query->getBoolean('reauth') && (
+            ($request->getSession()->get('vault_2fa_ok') === $user->getId() && (in_array($request->getSession()->get('vault_2fa_policy'), ['brevo-email-v2','recovery-code-v1'], true) || ($this->passkeys->available() && $request->getSession()->get('vault_2fa_policy') === 'passkey-v1')))
+            || (!in_array('ROLE_ADMIN', $user->getRoles(), true) && $this->trusted->valid($user, 'web', $request->cookies->get(TrustedDevice::COOKIE))))) {
             return $this->redirectToRoute('app_home');
         }
-        return $this->render('auth/two_factor.html.twig', ['email' => $user->getEmail()]);
+        return $this->render('auth/two_factor.html.twig', ['email' => $user->getEmail(), 'reauth' => $request->query->getBoolean('reauth'), 'passkeys' => $this->passkeys->available()]);
     }
 
     #[Route('/2fa/send', name: 'app_twofactor_send', methods: ['POST'])]
@@ -112,7 +115,9 @@ final class TwoFactorController extends AbstractController
         }
         $session->remove('otp_mail_pending');
         $session->set('vault_2fa_ok', $user->getId());
+        $session->migrate(true);
         $session->set('vault_2fa_policy', self::POLICY);
+        $session->set('vault_email_verified_at', time());
         $response = $this->json(['ok' => true]);
         $response->headers->setCookie(Cookie::create(TrustedDevice::COOKIE, $this->trusted->issue($user, 'web'), time() + TrustedDevice::TTL, '/', null, true, true, false, Cookie::SAMESITE_LAX));
         return $response;
@@ -128,6 +133,10 @@ final class TwoFactorController extends AbstractController
         $session->remove('vault_2fa_ok');
         $session->remove('vault_2fa_policy');
         $session->remove('otp_mail_pending');
-        return $this->json(['ok' => true]);
+        $session->remove('vault_email_verified_at');
+        $session->remove('safe_passkey_pending');
+        $response = $this->json(['ok' => true]);
+        $response->headers->clearCookie(TrustedDevice::COOKIE, '/', null, true, true, Cookie::SAMESITE_LAX);
+        return $response;
     }
 }

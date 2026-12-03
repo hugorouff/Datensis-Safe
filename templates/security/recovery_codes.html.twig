@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+{% block title %}Codes de secours MFA{% endblock %}
+{% block body %}
+<main class="auth-card" style="max-width:680px;margin:2rem auto;padding:2rem">
+<h1>Codes de secours MFA</h1>
+<p>Ces codes permettent de confirmer votre connexion si votre e-mail est indisponible. Ils ne déchiffrent pas le coffre.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<p>Codes enregistrés : {{ remaining }}. Un changement de mot de passe ou de rôle peut les invalider.</p>
+{% if codes %}<p><strong>Conservez ces codes hors du coffre, dans un lieu sûr. Ils ne seront plus affichés.</strong></p><pre>{% for code in codes %}{{ code }}
+{% endfor %}</pre>{% endif %}
+{% if fresh %}<form method="post"><input type="hidden" name="_token" value="{{ csrf_token('recovery_generate') }}"><label>Mot de passe actuel <input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label><p>La génération invalide tous les anciens codes.</p><button class="btn primary" type="submit">Générer dix codes</button></form>{% else %}<a class="btn" href="{{ path('app_twofactor_challenge', {reauth: 1}) }}">Confirmer par e-mail</a>{% endif %}
+{% if passkeys %}<p><a href="{{ path('app_passkeys') }}">Gérer les clés d’accès</a></p>{% endif %}<p><a href="{{ path('app_home') }}">Retour à Datensis Safe</a></p>
+</main>
+{% endblock %}

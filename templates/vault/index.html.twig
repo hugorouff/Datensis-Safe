@@ -15,6 +15,7 @@
         {% if is_granted('ROLE_ADMIN') %}<nav class="bw-nav ds-nav-primary" aria-label="Administration"><a href="{{ path('app_admin') }}" data-view="admin" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">⚑</span><span>Administration</span></a></nav>{% endif %}
         <div class="nav-title">BOÎTE À OUTILS</div>
         <nav class="bw-nav" aria-label="Outils">
+            <a href="{{ path('app_extension_sessions') }}" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">&#9678;</span><span>Sessions extension</span></a>
             <a href="{{ path('app_security_center') }}" data-view="security" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">◎</span><span>Ma sécurité</span></a>
             <a href="{{ path('app_generator') }}" data-view="generator" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">✧</span><span>Générateur</span></a>
             <a href="{{ path('app_transfer') }}" data-view="transfer" class="bw-nav-link"><span class="nav-icon" aria-hidden="true">⇅</span><span>Importer / Exporter</span></a>
@@ -34,8 +35,18 @@
         <main class="bw-content">
             <section class="unlock-page" id="lock-surface">
                 <div class="lock-card"><div class="shield-graphic">♢</div><div class="eyebrow" id="lock-eyebrow">COFFRE VERROUILLÉ</div><h1 id="lock-title">Déverrouiller votre coffre</h1><p id="lock-description">Votre phrase secrète déchiffre le coffre sur votre appareil.</p>
-                    <form id="unlock-form"><label for="vault-passphrase">Mot de passe principal</label><input id="vault-passphrase" type="password" autocomplete="new-password" minlength="12" required placeholder="Saisissez votre mot de passe principal"><div id="unlock-otp-wrap" hidden><label for="unlock-otp">Code reçu par e-mail</label><input id="unlock-otp" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}"><button type="button" id="unlock-otp-send" class="btn outline">Envoyer un code par e-mail</button></div><div id="confirm-wrap" hidden><label for="vault-confirm">Confirmer la phrase secrète</label><input id="vault-confirm" type="password" autocomplete="new-password" minlength="12"></div><button type="submit" class="btn primary full" id="unlock-button" disabled>Déverrouiller</button></form>
-                    <p id="lock-error" class="error-alert" role="alert" hidden></p><small id="lock-advice" class="lock-warning">Le mot de passe de connexion ouvre automatiquement le coffre. Quitter cet onglet ou passer sur une autre page le verrouille ; les rubriques internes restent accessibles. Après un verrouillage, ressaisissez ce même mot de passe.</small>
+                    <form id="unlock-form"><label for="vault-passphrase">Phrase secrète du coffre</label><input id="vault-passphrase" type="password" autocomplete="new-password" minlength="12" required placeholder="Saisissez votre phrase secrète"><div id="unlock-otp-wrap" hidden><label for="unlock-otp">Code reçu par e-mail</label><input id="unlock-otp" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}"><button type="button" id="unlock-otp-send" class="btn outline">Envoyer un code par e-mail</button></div><div id="confirm-wrap" hidden><label for="vault-confirm">Confirmer la phrase secrète</label><input id="vault-confirm" type="password" autocomplete="new-password" minlength="12"></div><button type="submit" class="btn primary full" id="unlock-button" disabled>Déverrouiller</button></form>
+                    <details id="recovery-kit-panel" hidden>
+                        <summary>Kit de récupération hors ligne (facultatif)</summary>
+                        <p>Pour créer un kit, saisissez la phrase actuelle ci-dessus. Conservez le fichier chiffré et le code de récupération dans deux endroits distincts. Ne les envoyez pas par mail. Ce kit ne remplace ni le MFA ni une sauvegarde des données du coffre. Si vous modifiez la clé du coffre, créez un nouveau kit. Ne créez pas de kit avec une phrase identique à votre mot de passe de connexion : migrez d’abord votre ancien coffre.</p>
+                        <button type="button" class="btn outline" id="recovery-kit-create">Créer et télécharger le kit</button>
+                        <div id="recovery-kit-result" hidden><label for="recovery-kit-generated">Code à conserver séparément</label><input id="recovery-kit-generated" type="text" readonly autocomplete="off" spellcheck="false"><button type="button" id="recovery-kit-clear" class="btn outline">Masquer et effacer le code</button></div>
+                        <label for="recovery-kit-file">Restaurer depuis un fichier de kit</label><input type="file" id="recovery-kit-file" accept=".json,application/json">
+                        <label for="recovery-kit-code">Code de récupération du kit</label><input type="password" id="recovery-kit-code" autocomplete="off" maxlength="64" spellcheck="false">
+                        <button type="button" class="btn outline" id="recovery-kit-restore">Récupérer la phrase localement</button>
+                        <p id="recovery-kit-status" role="status" aria-live="polite"></p>
+                    </details>
+                    <p id="lock-error" class="error-alert" role="alert" hidden></p><small id="lock-advice" class="lock-warning">La phrase secrète reste dans votre appareil. Utilisez une phrase distincte du mot de passe de connexion. Quitter cet onglet verrouille le coffre.</small>
                 </div>
             </section>
             <div id="app-unlocked" hidden>
@@ -45,7 +56,7 @@
                     <button id="quick-passwords" type="button" class="btn outline">Mes accès</button>
                     <button id="quick-generate" type="button" class="btn outline">Générateur</button>
                     <button id="quick-security" type="button" class="btn outline">Centre de sécurité</button>
-                    
+
                     <button id="quick-send" type="button" class="btn outline">Send</button>
                     <label for="quick-search">Recherche</label>
                     <input id="quick-search" type="search" placeholder="Rechercher un accès..." autocomplete="off">
@@ -132,7 +143,7 @@
                         <textarea id="request-message" rows="7" maxlength="1500" required>{{ constant('App\\Entity\\CredentialRequest::DEFAULT_MESSAGE') }}</textarea>
                         <button type="button" class="btn outline" id="request-message-reset">Rétablir le message par défaut</button>
                         <p class="muted">Le mail explique aussi les étapes du partage et la future offre mensuelle. Ces informations de sécurité restent fixes.</p>
-                        <label>Validité<select id="request-days"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="14">14 jours</option><option value="30">30 jours</option></select></label>
+                        <label>Validité<select id="request-days"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="14">8 heures</option><option value="30">30 jours</option></select></label>
                         <button class="btn primary" id="request-send" type="submit">Créer et envoyer l’invitation</button>
                     </form><div id="request-link-result" hidden><p id="request-delivery-status" role="status"></p><label>Lien privé<input id="request-link" readonly autocomplete="off"></label><button id="request-copy" type="button" class="btn outline">Copier le lien</button></div></div>
                     <div class="tool-card settings-card"><h2>Demandes envoyées</h2><button id="request-refresh" type="button" class="btn outline">Actualiser</button><p id="request-status" role="status"></p><div id="request-list" class="ds-account-share-list"></div></div>
@@ -192,11 +203,12 @@
                 </section>
                 {% endif %}
                 <section id="view-settings" data-panel="settings" hidden>
+    {% if vault_2fa_enabled %}<p><a class="btn outline" href="{{ path('app_recovery_codes') }}">Codes de secours MFA</a></p>{% endif %}
                     <div class="view-heading"><div><div class="bread">Préférences</div><h1>Paramètres</h1><p class="muted">Gestion du compte et sécurité du coffre.</p></div></div>
                     <div class="tool-card settings-card"><h2>Votre compte</h2><p><strong>Adresse :</strong> {{ app.user.userIdentifier }}</p><p><strong>Protection :</strong> chiffrement AES-256-GCM, dérivation Argon2id.</p><p><strong>Verrouillage :</strong> fermeture de l’onglet, sortie de la page ou verrouillage manuel. Le délai d’inactivité est désactivé par défaut (« Jamais »). Les rubriques internes ne verrouillent pas le coffre.</p><label for="pref-lock-minutes">Délai d’inactivité<select id="pref-lock-minutes"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="0" selected>Jamais (par défaut)</option></select></label><p class="muted">« Jamais » désactive uniquement le verrouillage pour inactivité. Le coffre reste verrouillé lorsque vous quittez l’onglet, fermez la page ou cliquez sur Verrouiller. Ce réglage est moins sûr sur un ordinateur partagé.</p><p><strong>Raccourcis :</strong> <kbd>/</kbd> rechercher · <kbd>N</kbd> nouvelle fiche · <kbd>Alt+1</kbd> mon coffre · <kbd>Échap</kbd> fermer.</p><button id="settings-lock" class="btn outline" type="button">Verrouiller maintenant</button><p class="muted">Barre d’outils : installez l’extension Chrome / Edge depuis le dossier <code>chrome-extension</code> pour ouvrir le générateur et les accès rapides sous l’icône du navigateur.</p></div>
                     <div class="tool-card settings-card"><h2>Double authentification</h2>
                         {% if vault_2fa_enabled %}
-                            <p>Vérification par e-mail via Brevo activée : un code à 6 chiffres est demandé sur un nouvel appareil puis tous les 14 jours. Le mot de passe reste requis au déverrouillage.</p>
+                            <p>Vérification par e-mail via Brevo activée : un code à 6 chiffres est demandé sur un nouvel appareil puis tous les 8 heures. Le mot de passe reste requis au déverrouillage.</p>
                             <p id="twofa-status">Activée · Code par e-mail</p>
                         {% else %}
                             <p>La double authentification par e-mail est temporairement désactivée pour cette installation.</p>
@@ -303,4 +315,4 @@
     </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261201-invite-message"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('assets/hash-wasm-argon2id-4.12.0.min.js') }}?v=4.12.0"></script><script defer src="{{ asset('assets/account-sharing.js') }}?v=20261030-share-auto2"></script><script defer src="{{ asset('assets/actions-tools.js') }}"></script><script defer src="{{ asset('assets/vault-session-guard.js') }}"></script><script defer src="{{ asset('assets/vault-recovery-kit.js') }}?v=1"></script><script defer src="{{ asset('assets/vault.js') }}?v=20261203-vault-epoch4"></script><script defer src="{{ asset('assets/recipient-search.js') }}?v=20261130-invitations"></script>{% endblock %}

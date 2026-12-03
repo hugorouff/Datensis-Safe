@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+{% block title %}Sessions extension{% endblock %}
+{% block body %}
+<main class="bw-content">
+    <section class="tool-card settings-card">
+        <a href="{{ path('app_home') }}">Retour à Datensis Safe</a>
+        <h1>Autorisations de l’extension</h1>
+        <p>Les autorisations actives incluent les connexions et les demandes de code en cours. Aucun jeton n’est affiché. La révocation empêche les nouvelles requêtes utilisant ces autorisations ; elle n’efface pas les secrets déjà copiés et ne retire pas la confiance MFA d’un navigateur.</p>
+        {% for row in rows %}
+        <form method="post" autocomplete="off" class="form-stack">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('safe_extension_sessions') }}">
+            <input type="hidden" name="action" value="one">
+            <input type="hidden" name="id" value="{{ row.id }}">
+            <p>Autorisation {{ row.id }} — expiration : {{ row.expires_at|date('d/m/Y H:i', 'Europe/Paris') }}</p>
+            <label>Mot de passe de connexion <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+            <button type="submit" class="btn outline">Révoquer cette autorisation</button>
+        </form>
+        {% else %}<p>Aucune autorisation active.</p>{% endfor %}
+        <hr>
+        <form method="post" autocomplete="off" class="form-stack">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('safe_extension_sessions') }}">
+            <input type="hidden" name="action" value="all">
+            <label>Mot de passe de connexion <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+            <button type="submit" class="btn primary">Révoquer toutes les autorisations d’extension</button>
+        </form>
+    </section>
+</main>
+{% endblock %}

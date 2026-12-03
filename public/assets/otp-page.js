@@ -18,7 +18,7 @@
   document.getElementById('otp-page-resend').addEventListener('click',send);
   form.addEventListener('submit',async e=>{
     e.preventDefault();error.hidden=true;
-    try{await post('/2fa/verify',{code:document.getElementById('otp-page-code').value.trim()});location.replace('/');}
+    try{await post('/2fa/verify',{code:document.getElementById('otp-page-code').value.trim()});location.replace(document.querySelector('meta[name="twofa-reauth"]')?.content==='1'?'/account/recovery-codes':'/');}
     catch(err){error.textContent=err.message;error.hidden=false;}
   });
   send();

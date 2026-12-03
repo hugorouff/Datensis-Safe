@@ -34,6 +34,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $vaultCheck = null;
 
+    #[ORM\Column(name: 'vault_recovery_envelope', type: 'text', nullable: true)]
+    private ?string $vaultRecoveryEnvelope = null;
+
     #[ORM\Column(type: 'integer', options: ['default' => 1])]
     private int $vaultKdfVersion = 1;
 
@@ -164,6 +167,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $data["\0".self::class."\0passwordHash"] = hash('crc32c', $this->passwordHash);
         // Le hash du second facteur administratif ne doit pas etre serialise dans la session.
         $data["\0".self::class."\0adminPasswordHash"] = $this->adminPasswordHash === null ? null : hash('crc32c', $this->adminPasswordHash);
+        unset($data["\0".self::class."\0vaultRecoveryEnvelope"], $data["\0".self::class."\0recoveryCodes"], $data["\0".self::class."\0totpSecret"], $data["\0".self::class."\0sharingPrivateKey"]);
         return $data;
     }
 }

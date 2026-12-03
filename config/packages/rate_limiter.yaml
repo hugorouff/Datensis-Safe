@@ -49,3 +49,13 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
+
+        vault_recovery_generate:
+            policy: sliding_window
+            limit: 3
+            interval: '15 minutes'
+
+        vault_passkey:
+            policy: sliding_window
+            limit: 12
+            interval: '15 minutes'

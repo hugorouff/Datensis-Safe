@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+{% block title %}Clés d'accès{% endblock %}
+{% block head %}<meta name="passkey-csrf" content="{{ csrf_token('passkey') }}">{% endblock %}
+{% block body %}
+<main class="auth-card" style="max-width:680px;margin:2rem auto;padding:2rem">
+<h1>Clés d'accès (WebAuthn)</h1>
+<p>Utilisez votre appareil comme second facteur après le mot de passe de connexion. Il ne contient pas la clé du coffre.</p>
+{% if fresh %}
+<button type="button" class="btn primary" data-passkey="create" data-options="{{ path('app_passkey_create_options') }}" data-finish="{{ path('app_passkey_register') }}">Ajouter une clé d'accès</button>
+{% else %}<a class="btn" href="{{ path('app_twofactor_challenge', {reauth: 1}) }}">Confirmer par e-mail</a>{% endif %}
+<p id="passkey-status" role="status"></p>
+<ul>{% for key in keys %}<li>Clé enregistrée le {{ key.created_at }}{% if fresh %}<form method="post" action="{{ path('app_passkey_revoke', {id:key.id}) }}"><input type="hidden" name="_token" value="{{ csrf_token('passkey-revoke-' ~ key.id) }}"><button class="btn" type="submit">Révoquer</button></form>{% endif %}</li>{% else %}<li>Aucune clé enregistrée.</li>{% endfor %}</ul>
+<p><a href="{{ path('app_recovery_codes') }}">Codes de secours MFA</a> · <a href="{{ path('app_home') }}">Retour</a></p>
+</main>
+{% endblock %}
+{% block scripts %}<script defer src="{{ asset('assets/passkeys.js') }}"></script>{% endblock %}

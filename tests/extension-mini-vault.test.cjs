@@ -39,8 +39,9 @@ assert.ok(client.includes('600000'));
 assert.ok(client.includes('memorySize:65536'));
 assert.ok(client.includes('iterations:3'));
 assert.ok(client.includes('kdfVersion'));
-assert.ok(client.includes('ensureArgon2()'));
-assert.ok(client.includes('source.searchParams.set(\'retry\',\'1\')'));
+assert.ok(client.includes('!window.hashwasm?.argon2id'));
+assert.ok(client.includes('await window.hashwasm.argon2id'));
+assert.ok(client.includes('raw.fill(0)'));
 assert.ok(security.includes('algorithm: argon2id'));
 assert.ok(security.includes('migrate_from:'));
 assert.ok(kdfMigration.includes('vault_kdf_version'));
@@ -50,8 +51,8 @@ assert.match(vaultTemplate,/<script src="\{\{ asset\('assets\/hash-wasm-argon2id
 assert.ok(fs.existsSync(path.join(root,'chrome-extension/hash-wasm-argon2id-4.12.0.min.js')));
 assert.ok(!client.includes('storage.local.set({password'));
 assert.ok(!client.includes("chrome.tabs.create({url:state.origin+'/api/extension"));
-assert.ok(api.includes("if ($this->twoFactorEnabled) return null"));
-assert.ok(api.includes("hash('sha256', $token)"));
+assert.ok(api.includes("if ($this->twoFactorEnabled && !$this->trusted->valid"));
+assert.ok(api.includes("hash('sha256', ($this->twoFactorEnabled ? 'safe-2fa-v3|' : '').$token)"));
 assert.ok(api.includes("passwordHasher")===false); // injection utilise $hasher
 assert.ok(api.includes('isPasswordValid'));
 assert.ok(api.includes('expires_at > :now'));

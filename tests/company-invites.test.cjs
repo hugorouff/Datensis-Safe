@@ -14,7 +14,8 @@ for(const id of ['admin-invite-email','admin-invite-folder','admin-auth-form','a
 assert(js.includes('folderPaths()')&&js.includes('getElements')===false);
 assert(ext.includes('knownFolders()')&&ext.includes("type:'folder'"));
 assert(migration.includes('admin_password_hash')&&migration.includes('vault_invitation')&&migration.includes('vault_contribution'));
-assert(admin.includes('getPasswordHasher($user)->verify')&&admin.includes('ds_admin_until')&&admin.includes('ds_admin_unlock'));
+assert(admin.includes("in_array('ROLE_ADMIN', $user->getRoles(), true)")&&admin.includes('$this->csrf($r)')&&admin.includes('X-Admin-Actor-Id'));
+const mfa=read('src/EventSubscriber/TwoFactorSubscriber.php');assert(mfa.includes('vault_2fa_ok')&&mfa.includes('vault_2fa_policy'));
 assert(publicPHP.includes('getSession()->get')&&publicPHP.includes('verifyOtp')&&publicPHP.includes('redeemed_at IS NULL'));
 assert(publicPHP.includes('brevo+api://'));
 assert(publicJS.includes("RSA-OAEP")&&publicJS.includes("AES-GCM")&&publicJS.includes('invite-consent-check'));

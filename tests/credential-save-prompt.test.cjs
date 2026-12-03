@@ -67,7 +67,7 @@ test('new login proposal requires real typing + explicit user click, then transf
  assert.equal(s.outbound[0].type,'datensis-stock-check-credential');
  assert.equal(s.outbound[0].password,undefined);
  assert.equal(s.hosts.length,1);
- const yes=s.buttons.find(b=>b.textContent==='Enregistrer dans Datensis Stock');
+ const yes=s.buttons.find(b=>b.textContent==='Enregistrer dans Datensis Safe');
  assert.ok(yes);
  await yes.events.click();
  const responses=[];

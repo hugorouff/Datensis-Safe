@@ -5,7 +5,7 @@
 <main class="ds-admin-standalone">
   <header class="ds-admin-header">
     <div class="ds-admin-brand"><span class="datensis-mark" aria-hidden="true"></span><span><strong>Datensis Safe</strong><small>ESPACE ADMINISTRATEUR</small></span></div>
-    <div class="ds-admin-header-actions"><span class="ds-admin-user">{{ app.user.userIdentifier }}</span><form method="post" action="{{ path('app_logout') }}" class="ds-admin-logout"><input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}"><button type="submit" class="ds-admin-btn ds-admin-btn-outline">Se déconnecter</button></form></div>
+    <div class="ds-admin-header-actions"><a class="ds-admin-btn ds-admin-btn-outline" href="{{ path('app_recovery_codes') }}">Codes de secours MFA</a><span class="ds-admin-user">{{ app.user.userIdentifier }}</span><form method="post" action="{{ path('app_logout') }}" class="ds-admin-logout"><input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}"><button type="submit" class="ds-admin-btn ds-admin-btn-outline">Se déconnecter</button></form></div>
   </header>
   <section class="ds-admin-heading"><div><span class="ds-admin-eyebrow">CONSOLE DE GESTION</span><h1>Administration</h1><p>Comptes, accès et partages. Aucun secret de coffre n'est consultable ici.</p></div><span class="ds-admin-trust">Gestion sécurisée des accès</span></section>
   <nav class="ds-admin-tabs" aria-label="Rubriques administrateur">

@@ -9,7 +9,7 @@ assert.match(account,/getVaultSalt\(\)/);assert.match(account,/getSharingPrivate
 assert.match(checker,/CustomUserMessageAccountStatusException/);assert.match(auth,/SELECT disabled_at, must_change_password, roles/);assert.match(auth,/setToken\(null\)/);
 assert.match(migration,/vault_admin_audit/);assert.match(migration,/must_change_password/);
 assert.match(web,/textContent=/);assert.doesNotMatch(web, /innerHTML\s*=/);assert.match(web,/confirmEmail/);
-assert.match(login,/path==='\/account\/activate'/);
+assert.match(login,/'\/account\/activate'/);
 assert.match(read('config/packages/security.yaml'),/user_checker: App\\Security\\ActiveUserChecker/);
 assert.match(read('templates/auth/login.html.twig'),/login-unified\.js.*\?v=/);
 assert.match(read('public/assets/datensis-brand-layout.css'),/position:absolute!important/);
@@ -17,10 +17,10 @@ assert.match(read('public/assets/datensis-brand-layout.css'),/position:absolute!
 // aucune ouverture de coffre, uniquement /account/activate.
 (async()=>{
  const callbacks=new Map(), password={value:'temp-password'},error={textContent:'',hidden:true},submit={disabled:false,textContent:'Connexion'};
- const form={action:'/login',hidden:false,elements:{_password:password},querySelector(){return submit;},addEventListener(type,fn){callbacks.set(type,fn)}};
+ const form={action:'/login',hidden:false,elements:{_password:password,_csrf_token:{value:'old'}},querySelector(){return submit;},addEventListener(type,fn){callbacks.set(type,fn)}};
  const document={hidden:false,getElementById(id){return({'login-form':form,'login-js-error':error})[id]||null;},addEventListener(){},contains(n){return n===error;}};
  let redirected=null,vaultCalls=0;
- const ctx={window:{addEventListener(){}},document,FormData:class{},URL,location:{replace(url){redirected=url;}},fetch:async url=>{if(url==='/login')return{url:'http://127.0.0.1:8001/account/activate',ok:true,status:200};if(url==='/vault')vaultCalls++;throw Error('Unexpected URL '+url);}};
+ const ctx={window:{addEventListener(){}},document,FormData:class{},URL,location:{origin:'http://127.0.0.1:8001',replace(url){redirected=url;}},DOMParser:class{parseFromString(){return {querySelector:()=>({value:'fresh'})};}},DatensisReadJson:async r=>r.json(),fetch:async (url,opts={})=>{if(url==='/auth/session')return{ok:true,json:async()=>({authenticated:false})};if(url==='/login'&&opts.method!=='POST')return{url:'http://127.0.0.1:8001/login',ok:true,text:async()=>''};if(url==='/login')return{url:'http://127.0.0.1:8001/account/activate',ok:true,status:200};if(url==='/vault')vaultCalls++;throw Error('Unexpected URL '+url);}};
  vm.runInNewContext(login,ctx);await callbacks.get('submit')({preventDefault(){}});
  assert.equal(redirected,'/account/activate');assert.equal(vaultCalls,0);assert.equal(password.value,'');console.log('OK gestion utilisateurs et activation premiere connexion');
 })().catch(e=>{console.error(e);process.exitCode=1;});

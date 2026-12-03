@@ -16,7 +16,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 final class FirstLoginController extends AbstractController
 {
     #[Route('/account/activate', name: 'ds_account_activate', methods: ['GET', 'POST'])]
-    public function activate(Request $request, EntityManagerInterface $em, UserPasswordHasherInterface $hasher, TokenStorageInterface $tokens): Response
+    public function activate(Request $request, EntityManagerInterface $em, UserPasswordHasherInterface $hasher, TokenStorageInterface $tokens, \App\Security\CompromisedPassword $compromisedPassword): Response
     {
         $user = $this->getUser();
         if (!$user instanceof User || $user->isDisabled()) return $this->redirectToRoute('app_login');
@@ -33,6 +33,7 @@ final class FirstLoginController extends AbstractController
             elseif (strlen($new) < 16 || strlen($new) > 1024) $message = 'Choisissez un mot de passe d’au moins 16 caractères.';
             elseif (!hash_equals($new, $confirm)) $message = 'Les mots de passe ne correspondent pas.';
             elseif (hash_equals($new, $current)) $message = 'Choisissez un nouveau mot de passe différent du provisoire.';
+            elseif (($reason = $compromisedPassword->rejection($new)) !== null) $message = $reason;
             elseif ($user->getVaultSalt() !== null || $user->getVaultCheck() !== null || $user->getSharingPrivateKey() !== null || $user->getSharingPublicKey() !== null) {
                 $message = 'Ce compte possède déjà des données chiffrées : modification automatique interdite.';
             } else {

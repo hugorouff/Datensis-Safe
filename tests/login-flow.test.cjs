@@ -1,55 +1,21 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync('public/assets/login-unified.js','utf8');
-const callbacks=new Map();
-const input={value:'test-master-password'};
-const error={hidden:true,textContent:''};
-const submit={disabled:false,textContent:'Se connecter et déverrouiller'};
-const form={
-  action:'/login',hidden:false,elements:{_password:input},
-  querySelector(){return submit;},
-  addEventListener(type,callback){callbacks.set(type,callback);}
-};
-const oldHead={remove(){}};
-const meta={content:'token',cloneNode(){return {content:'token'}}};
-const head={querySelector(){return oldHead;},append(){}};
-const body={innerHTML:'',append(script){
-  loaded.push(script.src);
-  // The browser loads these scripts one after the other, in the proper order.
-  if(script.onload)script.onload();
-}};
-const loaded=[];
-const nodes={'login-form':form,'login-js-error':error};
-const doc={
-  hidden:false,body,head,title:'Connexion',
-  getElementById(id){return nodes[id]??null;},
-  contains(node){return node===error;},
-  addEventListener(){},
-  createElement(tag){return {src:'',onload:null,onerror:null};}
-};
-const browser={
-  document:doc,
-  window:{addEventListener(){}},
-  FormData:class{constructor(source){assert.equal(source,form);}},
-  URL,URLSearchParams,
-  location:{pathname:'/login'},
-  history:{replaceState(_a,_b,path){assert.equal(path,'/vault');}},
-  DOMParser:class{parseFromString(){return {title:'Coffre',body:{innerHTML:'vault html'},querySelector(){return meta;}};}},
-  fetch:async (url,opts)=>{
-    if(url==='/login')return {url:'http://127.0.0.1:8001/vault',ok:true};
-    if(url==='/vault')return {url:'http://127.0.0.1:8001/vault',ok:true,text:async()=>'<main>coffre</main>'};
-    throw new Error('unexpected '+url);
-  }
-};
-browser.window.document=doc;
-vm.runInNewContext(source,browser);
-(async()=>{
-  await callbacks.get('submit')({preventDefault(){}});
-  assert.equal(browser.window.__vaultBootstrapPassword,'test-master-password');
-  assert.equal(input.value,'');
-  assert.equal(doc.title,'Coffre');
-  assert.deepEqual(loaded,['/assets/actions-tools.js','/assets/vault-session-guard.js','/assets/vault.js']);
-  assert.equal(error.hidden,true);
-  console.log('OK: authentification du site et transmission transitoire de la clé au coffre');
-})().catch(e=>{console.error(e);process.exitCode=1;});
+const callbacks={};
+const input={value:'test-login-password'}; const csrf={value:'old'};
+const error={hidden:true,textContent:''}; const submit={disabled:false};
+const form={action:'/login',elements:{_password:input,_csrf_token:csrf},querySelector(){return submit;},addEventListener(type,fn){callbacks[type]=fn;}};
+let destination=null;
+const ctx={URL,URLSearchParams,window:{addEventListener(){}},location:{origin:'http://127.0.0.1:8001',replace(path){destination=path;}},
+ document:{getElementById(id){return {'login-form':form,'login-js-error':error}[id];}},
+ FormData:class{constructor(f){assert.equal(f,form);assert.equal(csrf.value,'new-token');}},
+ DOMParser:class{parseFromString(){return {querySelector(){return {value:'new-token'};}};}},
+ DatensisReadJson:async()=>({authenticated:false}),
+ fetch:async(url,opts={})=>{
+  if(url==='/auth/session')return {ok:true};
+  if(url==='/login'&&opts.method==='POST')return {ok:true,url:'http://127.0.0.1:8001/2fa'};
+  if(url==='/login')return {ok:true,url:'http://127.0.0.1:8001/login',text:async()=>''};
+  throw Error('Unexpected '+url);
+ }};
+vm.runInNewContext(fs.readFileSync('public/assets/login-unified.js','utf8'),ctx);
+(async()=>{await callbacks.submit({preventDefault(){}});assert.equal(destination,'/2fa');assert.equal(input.value,'');assert.equal(ctx.window.__vaultBootstrapPassword,undefined);assert.equal(error.hidden,true);console.log('Authentication routes to MFA without transferring login password to the vault.');})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,7 +1,7 @@
 FROM php:8.5-apache-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev libonig-dev unzip zip \
+    && apt-get install -y --no-install-recommends libpq-dev libonig-dev unzip zip python3 util-linux \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql mbstring \
     && rm -rf /var/lib/apt/lists/*
 
@@ -25,9 +25,10 @@ RUN printf '%s\n' \
 
 COPY . .
 RUN mkdir -p public/downloads \
+    && rm -f public/downloads/datensis-safe-extension.zip \
     && cd chrome-extension \
     && zip -q -r ../public/downloads/datensis-safe-extension.zip \
-        manifest.json popup.html popup.css popup.js service-worker.js site-assistant.js \
+        manifest.json popup.html popup.css popup.js service-worker.js site-assistant.js account-sharing.js \
         hash-wasm-argon2id-4.12.0.min.js HASH-WASM-LICENSE.txt icons \
     && unzip -tq ../public/downloads/datensis-safe-extension.zip
 

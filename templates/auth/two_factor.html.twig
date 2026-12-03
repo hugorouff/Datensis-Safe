@@ -8,7 +8,7 @@
   <section class="auth-panel"><div class="auth-card">
     <div class="eyebrow">VÉRIFICATION PAR E-MAIL · BREVO</div>
     <div class="ds-otp-mark" aria-hidden="true">&#9993;</div><p class="ds-otp-verified">Mot de passe vérifié</p><h2>Vérifier mon identité</h2>
-    <p class="muted">Un code à 6 chiffres sera envoyé à <strong>{{ email }}</strong>. Il expire après 5 minutes. Après validation, ce navigateur sera reconnu pendant 14 jours.</p>
+    <p class="muted">Un code à 6 chiffres sera envoyé à <strong>{{ email }}</strong>. Il expire après 5 minutes. Après validation, ce navigateur sera reconnu pendant 8 heures.</p>
     <p id="otp-send-status" class="muted" role="status">Envoi en cours…</p>
     <form id="otp-page-form" class="form-stack">
       <label>Code reçu par e-mail<input class="ds-otp-input" id="otp-page-code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus placeholder="000000"></label>
@@ -16,9 +16,18 @@
     </form>
     <button type="button" id="otp-page-resend" class="btn btn-full">Renvoyer un code</button>
     <p id="otp-page-error" class="inline-error" role="alert" hidden></p>
+    {% for message in app.flashes('error') %}<p role="alert">{{ message }}</p>{% endfor %}
+    {% if passkeys and not reauth %}<button type="button" class="btn btn-full" data-passkey="get" data-options="{{ path('app_twofactor_passkey_options') }}" data-finish="{{ path('app_twofactor_passkey_verify') }}">Utiliser une clé d’accès</button><p id="passkey-status" role="status"></p>{% endif %}
+    <details><summary>Utiliser un code de secours</summary>
+      <form method="post" action="{{ path('app_twofactor_recovery_verify') }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('2fa') }}">
+        <label>Code de secours<input name="code" required maxlength="35" autocomplete="off" spellcheck="false"></label>
+        <button type="submit" class="btn btn-full">Valider le code de secours</button>
+      </form>
+    </details>
     <form method="post" action="{{ path('app_logout') }}" style="margin-top:20px"><input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}"><button type="submit" class="btn btn-full">Se déconnecter</button></form>
   </div></section>
 </div>
 {% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ asset('assets/datensis-otp.css') }}"><meta name="twofa-csrf" content="{{ csrf_token('2fa') }}">{% endblock %}
-{% block scripts %}<script defer src="{{ asset('assets/otp-page.js') }}?v=20261130-brevo2fa"></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('assets/datensis-otp.css') }}"><meta name="twofa-reauth" content="{{ reauth ? '1' : '0' }}"><meta name="passkey-csrf" content="{{ csrf_token('passkey') }}"><meta name="twofa-csrf" content="{{ csrf_token('2fa') }}">{% endblock %}
+{% block scripts %}{% if passkeys %}<script defer src="{{ asset('assets/passkeys.js') }}"></script>{% endif %}<script defer src="{{ asset('assets/otp-page.js') }}?v=20261203-recovery"></script>{% endblock %}

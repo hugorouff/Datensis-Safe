@@ -6,7 +6,7 @@
         <div class="ds-auth-halo" aria-hidden="true"><span>✧</span></div>
         <div class="auth-brand"><span class="datensis-mark" aria-hidden="true"></span><span>Datensis <strong>Safe</strong></span></div>
         <h1>Votre espace privé, <span>à vous seul.</span></h1>
-        <p>Un seul mot de passe principal protège votre compte et déverrouille le coffre lors de la connexion.</p>
+        <p>Votre mot de passe protège votre compte. Une phrase secrète indépendante déverrouille votre coffre.</p>
         <div class="auth-points"><span>◈ &nbsp; Un compte = un coffre personnel</span><span>◈ &nbsp; Aucun mot de passe stocké en clair</span><span>◈ &nbsp; Code et données séparés de Datensis</span></div>
     </section>
     <section class="auth-panel">
@@ -14,7 +14,7 @@
             <div class="mobile-brand"><span class="datensis-mark" aria-hidden="true"></span> Datensis Safe</div>
             <div class="eyebrow">Rejoindre l'espace</div>
             <h2>Créer un compte</h2>
-            <p class="muted">Un seul mot de passe principal sert à vous connecter et à déverrouiller votre coffre. Ne le perdez pas.</p>
+            <p class="muted">Choisissez le mot de passe de connexion. Vous définirez ensuite une phrase secrète de coffre différente.</p>
             {% if vault_2fa_enabled %}<p class="muted">Lors de la connexion, un code de vérification sera envoyé à cette adresse.</p>{% endif %}
             <form action="{{ path('app_register') }}" method="post" class="form-stack" autocomplete="off">
                 <label>Adresse e-mail<input name="email" type="email" value="{{ email }}" {% if invited %}readonly{% endif %} maxlength="180" required autocomplete="email"></label>

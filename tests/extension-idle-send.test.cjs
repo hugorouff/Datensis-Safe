@@ -8,7 +8,7 @@ for(const name of ['idle-minutes','send-text','send-name','send-expiry','send-ma
   assert.ok(ids.has(name),`Champ absent : ${name}`);
 }
 assert.ok(src.includes('Date.now() - lastActivityAt < idleMinutes * 60000'));
-assert.ok(src.includes('setInterval(()=>{checkInactivity();updateIdleCountdown();},1000)'));
+assert.match(src,/setInterval\(\(\)=>\{if\(state.key&&Date.now\(\)\/1000>=state.expiresAt\)\{lock\(false\);[^}]+return;\}checkInactivity\(\);updateIdleCountdown\(\);\},1000\)/);
 assert.ok(src.includes('armInactivityWatchdog();'));
 assert.ok(src.includes("['pointerdown','keydown','input','wheel','touchstart']"));
 assert.ok(!src.includes("'pointermove'"));

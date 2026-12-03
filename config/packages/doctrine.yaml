@@ -4,10 +4,12 @@ parameters:
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
-
+        schema_filter: '~^(?!pwned\.).+$~'
         profiling_collect_backtrace: '%kernel.debug%'
+
     orm:
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+
         mappings:
             App:
                 is_bundle: false
